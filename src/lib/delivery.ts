@@ -52,3 +52,34 @@ export function calculateDeliveryWindow({
 
   return { minMinutes: 24 * 60, maxMinutes: 3 * 24 * 60, label: "国际邮路" };
 }
+
+/** Midpoint of a delivery window, used so arriving time is deterministic and testable. */
+export function midpointMinutes(window: DeliveryWindow): number {
+  return Math.round((window.minMinutes + window.maxMinutes) / 2);
+}
+
+/**
+ * Schedule when a letter arrives.
+ * If either post office coordinate is missing, fall back to the same-city window
+ * instead of failing the send.
+ */
+export function scheduleDelivery({
+  from,
+  to,
+  sentAt,
+}: {
+  from?: GeoPoint;
+  to?: GeoPoint;
+  sentAt: Date;
+}): {
+  deliveredAt: Date;
+  window: DeliveryWindow;
+  distanceKm: number | null;
+} {
+  const distanceKm = from && to ? haversineDistanceKm(from, to) : null;
+  const window = calculateDeliveryWindow({ distanceKm: distanceKm ?? 0 });
+  const deliveredAt = new Date(
+    sentAt.getTime() + midpointMinutes(window) * 60_000,
+  );
+  return { deliveredAt, window, distanceKm };
+}

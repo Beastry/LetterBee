@@ -20,6 +20,7 @@ import {
   getReadableMailLetter,
   loadMailStore,
   readableDraftMedia,
+  refreshArrivedLetters,
   registerMailUser,
   saveMailDraft,
   sendLetterToConnected,
@@ -37,6 +38,12 @@ import {
   visibleDocument,
   type RichDocument,
 } from "@/modules/letter-kit/rich/model";
+
+async function arrive(letterId: string) {
+  const letter = (await loadMailStore()).letters.find((item) => item.id === letterId);
+  if (!letter?.deliveredAt) throw new Error(`missing deliveredAt for ${letterId}`);
+  await refreshArrivedLetters(new Date(Date.parse(letter.deliveredAt) + 1000));
+}
 const origin = "https://local.test";
 const req = (
   url: string,
@@ -224,6 +231,11 @@ it("真实API闭环：新建→私有上传→版本保存→邀请寄出→口�
   expect(
     (await claimInvitation(invite.token, b, "neutral-fixture", "accept")).ok,
   ).toBe(true);
+  const early = await getReadableMailLetter(b.id, letter.id, "2026-11-17");
+  expect(early?.inTransit).toBe(true);
+  expect(early?.letter.document).toBeUndefined();
+  expect((await media(req("/media"), context(mediaId))).status).toBe(404);
+  await arrive(letter.id);
   const read = await getReadableMailLetter(b.id, letter.id, "2026-11-17");
   expect(read?.letter.document?.paragraphs[1].hidden).toBe(true);
   expect(JSON.stringify(read)).not.toContain("未来段落内容");
@@ -292,6 +304,7 @@ it("通信簿和精确publicId沿用通邮/拒收规则；原稿冻结且800字�
     draft: { id: draft.id, revision: 1 },
   });
   draft.document.paragraphs[0].text = "客户端后续修改";
+  await arrive(id);
   expect(
     (await getReadableMailLetter(b.id, id, "2026-11-17"))?.letter,
   ).toMatchObject({
@@ -330,6 +343,7 @@ it("通信簿和精确publicId沿用通邮/拒收规则；原稿冻结且800字�
       draft: { id: blocked.id, revision: 1 },
     }),
   ).rejects.toThrow("拒收");
+  await arrive(invitation.letterId);
   expect(
     (await getReadableMailLetter(b.id, invitation.letterId, "2026-11-17"))
       ?.letter.content,

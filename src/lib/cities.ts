@@ -91,3 +91,14 @@ export const cityOptions: CityOption[] = [
     ],
   },
 ];
+
+export function findPostOffice(
+  postOfficeId?: string,
+): PostOfficeOption | undefined {
+  if (!postOfficeId) return undefined;
+  for (const city of cityOptions) {
+    const office = city.postOffices.find((item) => item.id === postOfficeId);
+    if (office) return office;
+  }
+  return undefined;
+}
