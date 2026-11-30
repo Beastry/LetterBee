@@ -52,5 +52,14 @@ jobs:
       - name: Build Next.js
         run: pnpm build
 
+      # vinext 1.4.6 declares engines.node >=22 and imports `glob` from
+      # node:fs/promises. Node 20.20 does not export that function, so this
+      # build cannot run on the Node 20 used for the checks above. Node 22
+      # is only for this build; it does not deploy and does not use secrets.
+      - name: Setup Node.js 22 for the Cloudflare build
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Build Cloudflare Worker bundle
         run: pnpm build:cloudflare
