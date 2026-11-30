@@ -18,6 +18,8 @@ import {
   type InviteState,
 } from "./invite";
 import { canSendLetter, createConnectedRelationship } from "./relationship";
+import { findPostOffice } from "./cities";
+import { scheduleDelivery, type GeoPoint } from "./delivery";
 
 export type MailUser = {
   id: string;
@@ -36,6 +38,13 @@ export type Invitation = InviteState & {
   claimedAt?: string;
   claimedByUserId?: string;
 };
+export type MailLetterStatus =
+  | "PENDING_INVITE"
+  | "POSTED"
+  | "IN_TRANSIT"
+  | "DELIVERED"
+  | "OPENED";
+
 export type MailLetter = {
   id: string;
   senderId: string;
@@ -44,14 +53,113 @@ export type MailLetter = {
   recipientHintName: string;
   content: string;
   document?: RichDocument;
-  status: "PENDING_INVITE" | "POSTED" | "DELIVERED";
+  status: MailLetterStatus;
   wordCount: number;
   senderPostOfficeId?: string;
   recipientPostOfficeId?: string;
   createdAt: string;
   sentAt?: string;
   deliveredAt?: string;
+  openedAt?: string;
 };
+
+function pointForPostOffice(postOfficeId?: string): GeoPoint | undefined {
+  const office = findPostOffice(postOfficeId);
+  return office
+    ? { latitude: office.latitude, longitude: office.longitude }
+    : undefined;
+}
+
+/** Preview mail-store goes straight to IN_TRANSIT at send/claim time (no separate POSTED hop). */
+function beginTransit(
+  letter: MailLetter,
+  now: Date,
+  senderPostOfficeId?: string,
+  recipientPostOfficeId?: string,
+) {
+  const scheduled = scheduleDelivery({
+    from: pointForPostOffice(senderPostOfficeId),
+    to: pointForPostOffice(recipientPostOfficeId),
+    sentAt: now,
+  });
+  letter.status = "IN_TRANSIT";
+  letter.senderPostOfficeId = senderPostOfficeId;
+  letter.recipientPostOfficeId = recipientPostOfficeId;
+  letter.sentAt = now.toISOString();
+  letter.deliveredAt = scheduled.deliveredAt.toISOString();
+}
+
+function hasArrived(letter: MailLetter, now: Date): boolean {
+  if (letter.status === "DELIVERED" || letter.status === "OPENED") return true;
+  if (
+    (letter.status === "IN_TRANSIT" || letter.status === "POSTED") &&
+    letter.deliveredAt
+  ) {
+    return now.getTime() >= Date.parse(letter.deliveredAt);
+  }
+  return false;
+}
+
+function promoteArrivedLetters(store: Store, now: Date) {
+  for (const letter of store.letters) {
+    if (
+      (letter.status === "IN_TRANSIT" || letter.status === "POSTED") &&
+      hasArrived(letter, now)
+    ) {
+      letter.status = "DELIVERED";
+    }
+  }
+}
+
+function recipientMayReadBody(letter: MailLetter): boolean {
+  return letter.status === "DELIVERED" || letter.status === "OPENED";
+}
+
+function isVisibleInMailbox(letter: MailLetter, userId: string): boolean {
+  if (letter.senderId === userId) return true;
+  if (letter.recipientId !== userId) return false;
+  return (
+    letter.status === "IN_TRANSIT" ||
+    letter.status === "DELIVERED" ||
+    letter.status === "OPENED" ||
+    letter.status === "POSTED"
+  );
+}
+
+export function refreshArrivedLetters(now: Date = new Date()) {
+  return update((store) => {
+    promoteArrivedLetters(store, now);
+  });
+}
+
+export function listMailboxLetters(userId: string, now: Date = new Date()) {
+  return update((store) => {
+    promoteArrivedLetters(store, now);
+    return store.letters
+      .filter((letter) => isVisibleInMailbox(letter, userId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  });
+}
+
+export function markMailLetterOpened(
+  userId: string,
+  id: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    promoteArrivedLetters(store, now);
+    const letter = store.letters.find((item) => item.id === id);
+    if (
+      letter &&
+      letter.recipientId === userId &&
+      letter.status === "DELIVERED"
+    ) {
+      letter.status = "OPENED";
+      letter.openedAt = now.toISOString();
+    }
+    return letter ?? null;
+  });
+}
 export type MailDraft = {
   id: string;
   ownerId: string;
@@ -202,13 +310,13 @@ export function claimInvitation(
   user: MailUser,
   passphrase: string,
   choice: "accept" | "block",
+  now: Date = new Date(),
 ) {
   return update((store) => {
     const invitation = store.invitations.find((i) => i.token === token);
     if (!invitation) return { ok: false as const, reason: "missing" };
     if (invitation.inviterId === user.id)
       return { ok: false as const, reason: "self" };
-    const now = new Date();
     const result = claimInviteState(invitation, now, passphrase, choice);
     if (!result.ok) return result;
     const relationship = createConnectedRelationship(
@@ -236,12 +344,13 @@ export function claimInvitation(
     else store.relationships.push(relationship);
     if (choice === "accept") {
       const letter = store.letters.find((l) => l.id === invitation.letterId)!;
-      Object.assign(letter, {
-        recipientId: user.id,
-        recipientPostOfficeId: user.postOfficeId,
-        status: "DELIVERED",
-        deliveredAt: now.toISOString(),
-      });
+      letter.recipientId = user.id;
+      beginTransit(
+        letter,
+        now,
+        letter.senderPostOfficeId,
+        user.postOfficeId,
+      );
     }
     return { ok: true as const, letterId: invitation.letterId };
   });
@@ -280,6 +389,7 @@ export function sendLetterToConnected(
     contactUserId?: string;
     content: string;
     draft?: DraftVersion;
+    now?: Date;
   },
 ) {
   return update((store) => {
@@ -318,25 +428,31 @@ export function sendLetterToConnected(
           ? "你们之间已设置拒收，暂时不能寄信。"
           : "你们尚未建立通信关系，请先通过邀请信认领通邮。",
       );
-    const now = new Date().toISOString();
+    const now = input.now ?? new Date();
+    const createdAt = now.toISOString();
     const id = randomUUID();
-    store.letters.push({
+    const letter: MailLetter = {
       id,
       senderId: sender.id,
       recipientId: recipient.id,
       recipientHintName: recipient.name,
       content,
       document: rich?.document,
-      status: "DELIVERED",
+      status: "IN_TRANSIT",
       wordCount: rich
         ? Array.from(bodyText(rich.document)).length
         : Array.from(content).length,
       senderPostOfficeId: sender.postOfficeId,
       recipientPostOfficeId: recipient.postOfficeId,
-      createdAt: now,
-      sentAt: now,
-      deliveredAt: now,
-    });
+      createdAt,
+    };
+    beginTransit(
+      letter,
+      now,
+      sender.postOfficeId,
+      recipient.postOfficeId,
+    );
+    store.letters.push(letter);
     if (rich) rich.letterId = id;
     return id;
   });
@@ -480,49 +596,82 @@ export async function readableDraftMedia(
   userId: string,
   mediaId: string,
   today: string,
+  now: Date = new Date(),
 ) {
-  const store = await loadMailStore(),
-    media = store.media[mediaId];
-  if (!media) return null;
-  const draft = store.drafts[media.draftId];
-  if (draft?.ownerId === userId && !draft.letterId) return media;
-  const letter = store.letters.find((l) => l.id === draft?.letterId);
-  if (
-    !letter?.document ||
-    !(
-      letter.senderId === userId ||
-      (letter.recipientId === userId && letter.status === "DELIVERED")
+  return update((store) => {
+    promoteArrivedLetters(store, now);
+    const media = store.media[mediaId];
+    if (!media) return null;
+    const draft = store.drafts[media.draftId];
+    if (draft?.ownerId === userId && !draft.letterId) return media;
+    const letter = store.letters.find((l) => l.id === draft?.letterId);
+    if (
+      !letter?.document ||
+      !(
+        letter.senderId === userId ||
+        (letter.recipientId === userId && recipientMayReadBody(letter))
+      )
     )
-  )
-    return null;
-  return documentMedia(visibleDocument(letter.document, today)).includes(
-    mediaId,
-  )
-    ? media
-    : null;
+      return null;
+    return documentMedia(visibleDocument(letter.document, today)).includes(
+      mediaId,
+    )
+      ? media
+      : null;
+  });
 }
+
+export type ReadableMailLetter = {
+  letter: MailLetter;
+  sender: MailUser;
+  inTransit: boolean;
+};
 
 /** Same authorization/filtering boundary used by the actual received/sent page. */
 export async function getReadableMailLetter(
   userId: string,
   id: string,
   today: string,
-) {
-  const store = await loadMailStore();
-  const original = store.letters.find(
-    (l) =>
-      l.id === id &&
-      (l.senderId === userId ||
-        (l.recipientId === userId && l.status === "DELIVERED")),
-  );
-  if (!original) return null;
-  return {
-    letter: {
-      ...original,
-      document: original.document
-        ? visibleDocument(original.document, today)
-        : undefined,
-    },
-    sender: store.users[original.senderId],
-  };
+  now: Date = new Date(),
+): Promise<ReadableMailLetter | null> {
+  return update((store) => {
+    promoteArrivedLetters(store, now);
+    const original = store.letters.find((letter) => letter.id === id);
+    if (!original) return null;
+    if (original.senderId === userId) {
+      return {
+        letter: {
+          ...original,
+          document: original.document
+            ? visibleDocument(original.document, today)
+            : undefined,
+        },
+        sender: store.users[original.senderId],
+        inTransit: false,
+      };
+    }
+    if (original.recipientId !== userId) return null;
+    if (original.status === "IN_TRANSIT" || original.status === "POSTED") {
+      return {
+        letter: {
+          ...original,
+          content: "",
+          document: undefined,
+        },
+        sender: store.users[original.senderId],
+        inTransit: true,
+      };
+    }
+    if (!recipientMayReadBody(original)) return null;
+    return {
+      letter: {
+        ...original,
+        document: original.document
+          ? visibleDocument(original.document, today)
+          : undefined,
+      },
+      sender: store.users[original.senderId],
+      inTransit: false,
+    };
+  });
 }

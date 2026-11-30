@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { loadMailStore } from "@/lib/mail-store";
+import { listMailboxLetters } from "@/lib/mail-store";
 import { cityOptions } from "@/lib/cities";
-import { getCurrentUser } from "@/lib/session";
+import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { logoutAction } from "../actions";
 
 export default async function AppHomePage() {
-  const user = await getCurrentUser();
+  const rawUser = await getCurrentUser();
 
-  if (!user) {
+  if (!rawUser) {
     redirect("/login");
   }
+
+  const user = await ensurePublicId(rawUser);
 
   if (!user.cityId || !user.postOfficeId) {
     redirect("/app/settings");
@@ -21,13 +23,7 @@ export default async function AppHomePage() {
     (item) => item.id === user.postOfficeId,
   );
 
-  const letters = (await loadMailStore()).letters
-    .filter(
-      (l) =>
-        l.senderId === user.id ||
-        (l.recipientId === user.id && l.status === "DELIVERED"),
-    )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const letters = await listMailboxLetters(user.id);
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-10 text-[#2f241b]">
       <div className="mx-auto max-w-5xl">
@@ -92,14 +88,27 @@ export default async function AppHomePage() {
             {letters.map((l) => (
               <li key={l.id} className="py-3 border-b border-[#d7c3a4]">
                 <Link href={`/app/letters/${l.id}`}>
-                  {l.senderId === user.id ? "寄出" : "收到"} ·{" "}
-                  {l.document?.title || "一封信"}
+                  {l.senderId === user.id
+                    ? l.status === "IN_TRANSIT"
+                      ? "寄出 · 运输中"
+                      : l.status === "PENDING_INVITE"
+                        ? "寄出 · 待认领"
+                        : "寄出"
+                    : l.status === "IN_TRANSIT"
+                      ? "信在路上"
+                      : l.status === "OPENED"
+                        ? "收到 · 已拆阅"
+                        : "收到 · 待拆阅"}{" "}
+                  · {l.document?.title || "一封信"}
                 </Link>{" "}
                 ·{" "}
-                {new Date(l.createdAt).toLocaleString("zh-CN", {
-                  timeZone: "Asia/Shanghai",
-                })}
-                （上海时区）
+                {l.status === "IN_TRANSIT" && l.deliveredAt
+                  ? `预计 ${new Date(l.deliveredAt).toLocaleString("zh-CN", {
+                      timeZone: "Asia/Shanghai",
+                    })} 到达（上海时区）`
+                  : `${new Date(l.createdAt).toLocaleString("zh-CN", {
+                      timeZone: "Asia/Shanghai",
+                    })}（上海时区）`}
               </li>
             ))}
           </ul>
