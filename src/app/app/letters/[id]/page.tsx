@@ -1,3 +1,5 @@
+import { ArrivedPostmark } from "@/modules/mail-postmark/Postmark";
+import { buildArrivedPostmark } from "@/modules/mail-postmark/postmark";
 import { RichReader } from "@/modules/letter-kit/rich/RichReader";
 import "@/modules/letter-kit/ceremony/skin.css";
 import { formatISODate } from "@/modules/letter-kit/today";
@@ -49,6 +51,7 @@ export default async function MailLetterPage({
     await markMailLetterOpened(user.id, id);
   }
 
+  const postmark = buildArrivedPostmark(letter);
   const heading =
     letter.senderId === user.id
       ? letter.status === "IN_TRANSIT"
@@ -68,16 +71,26 @@ export default async function MailLetterPage({
           </span>
           <Link href="/app/write">再写一封</Link>
         </nav>
-        <RichReader document={letter.document} />
+        <RichReader
+          document={letter.document}
+          adornment={postmark ? <ArrivedPostmark mark={postmark} /> : undefined}
+        />
       </main>
     );
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
       <section className="mx-auto max-w-2xl rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-        <p className="text-sm text-[#8a6a45]">
-          {heading} · 来自 {sender.name}
-        </p>
-        <h1 className="mt-4 text-3xl">见字如面，{user.name}</h1>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm text-[#8a6a45]">
+              {heading} · 来自 {sender.name}
+            </p>
+            <h1 className="mt-4 text-3xl">见字如面，{user.name}</h1>
+          </div>
+          {postmark ? (
+            <ArrivedPostmark mark={postmark} className="self-end sm:self-start" />
+          ) : null}
+        </div>
         <article className="mt-8 whitespace-pre-wrap break-words leading-8">
           {letter.content}
         </article>

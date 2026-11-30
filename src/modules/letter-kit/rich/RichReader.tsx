@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import "../ui/letter-kit.css";
 import type { RichDocument } from "./model";
 import { LetterExperience } from "../ui/LetterExperience";
@@ -7,9 +8,11 @@ import type { LetterView } from "../types";
 export function RichReader({
   document,
   preview = false,
+  adornment,
 }: {
   document: RichDocument;
   preview?: boolean;
+  adornment?: ReactNode;
 }) {
   const view: LetterView = {
     slug: "mail",
@@ -34,6 +37,7 @@ export function RichReader({
       music={document.music}
       style={document.style}
       lockedUntil={document.lockedUntil}
+      adornment={adornment}
       reading={(duck) => <RichPaper doc={document} duck={duck} />}
     />
   );
