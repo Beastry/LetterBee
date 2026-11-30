@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     ".vinext/**",
     "cloudflare-env.d.ts",
     "next-env.d.ts",
+    // Generated from maplibre-gl before dev/build. Third-party bundle.
+    "public/vendor/**",
   ]),
 ]);
 

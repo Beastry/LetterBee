@@ -1,36 +1,34 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { cityOptions } from "@/lib/cities";
-import { getCurrentUser } from "@/lib/session";
+import { PostalMap } from "./postal-map";
+import { listMailboxLetters } from "@/lib/mail-store";
+import { listMapPostOffices, mapTransitRoutes } from "@/lib/mail-map";
+import { ensurePublicId, getCurrentUser } from "@/lib/session";
 
 export default async function MapPage() {
-  const user = await getCurrentUser();
+  const rawUser = await getCurrentUser();
+  if (!rawUser) redirect("/login?next=/app/map");
 
-  if (!user) {
-    redirect("/login");
-  }
+  const user = await ensurePublicId(rawUser);
+  const now = new Date();
+  const letters = await listMailboxLetters(user.id, now);
+  const offices = listMapPostOffices();
+  const routes = mapTransitRoutes(letters, user.id, now);
 
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-6xl">
         <Link href="/app" className="text-sm text-[#7d5d35]">
           ← 回到工作台
         </Link>
-        <div className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-          <p className="mb-3 text-sm tracking-[0.3em] text-[#8a6a45]">邮路地图</p>
-          <h1 className="text-3xl font-semibold">已开放邮政局</h1>
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
-            {cityOptions.map((city) => (
-              <div key={city.id} className="rounded-3xl border border-[#dec9a8] bg-white/60 p-5">
-                <h2 className="text-xl font-semibold">{city.name}</h2>
-                <p className="mt-2 text-sm text-[#8a6a45]">
-                  {city.latitude}, {city.longitude}
-                </p>
-                <p className="mt-3 text-[#6f5a43]">{city.postOffices[0]?.name}</p>
-              </div>
-            ))}
-          </div>
+        <div className="mt-8">
+          <p className="text-sm tracking-[0.3em] text-[#8a6a45]">邮路地图</p>
+          <h1 className="mt-2 text-3xl font-semibold">邮局与运输中的信</h1>
+          <p className="mt-3 max-w-2xl leading-7 text-[#6f5a43]">
+            点位来自已经写好的城市邮局。这里只画出你寄出或寄给你、还在路上或已到达尚未拆阅的信，不含正文。
+          </p>
         </div>
+        <PostalMap offices={offices} routes={routes} />
       </div>
     </main>
   );
