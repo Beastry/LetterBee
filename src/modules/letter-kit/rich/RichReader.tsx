@@ -8,10 +8,14 @@ import type { LetterView } from "../types";
 export function RichReader({
   document,
   preview = false,
+  initiallyOpen = false,
+  briefReplay = false,
   adornment,
 }: {
   document: RichDocument;
   preview?: boolean;
+  initiallyOpen?: boolean;
+  briefReplay?: boolean;
   adornment?: ReactNode;
 }) {
   const view: LetterView = {
@@ -34,6 +38,8 @@ export function RichReader({
     <LetterExperience
       view={view}
       preview={preview}
+      initiallyOpen={initiallyOpen}
+      briefReplay={briefReplay}
       music={document.music}
       style={document.style}
       lockedUntil={document.lockedUntil}

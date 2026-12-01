@@ -7,7 +7,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { getReadableMailLetter, markMailLetterOpened } from "@/lib/mail-store";
+import { InTransitLetter } from "./in-transit";
 import { MailRoute } from "./mail-route";
+import { PlainLetterOpening } from "./opening";
+import { arrivedReading, letterKitOpenProps } from "./reading";
 
 function shanghaiTime(value: string) {
   return new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
@@ -30,28 +33,26 @@ export default async function MailLetterPage({
 
   if (inTransit) {
     return (
-      <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
-        <section className="mx-auto max-w-2xl rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-          <p className="text-sm text-[#8a6a45]">信在路上 · 来自 {sender.name}</p>
-          <h1 className="mt-4 text-3xl">这封信还在运输中</h1>
-          <p className="mt-6 leading-8 text-[#6f5a43]">
-            到达之前不能拆阅。预计到达：
-            {letter.deliveredAt
-              ? `${shanghaiTime(letter.deliveredAt)}（上海时区）`
-              : "正在计算"}
-          </p>
-          <MailRoute className="mt-6" letter={letter} />
-          <Link className="mt-8 block underline" href="/app">
-            返回邮局 →
-          </Link>
-        </section>
-      </main>
+      <InTransitLetter
+        senderName={sender.name}
+        eta={
+          letter.deliveredAt
+            ? `${shanghaiTime(letter.deliveredAt)}（上海时区）`
+            : "正在计算"
+        }
+        route={<MailRoute className="mt-6" letter={letter} />}
+      />
     );
   }
 
-  if (letter.recipientId === user.id && letter.status === "DELIVERED") {
-    await markMailLetterOpened(user.id, id);
-  }
+  const reading = arrivedReading({
+    viewerId: user.id,
+    senderId: letter.senderId,
+    recipientId: letter.recipientId,
+    status: letter.status,
+  });
+  if (reading.ceremony) await markMailLetterOpened(user.id, id);
+  const kit = letterKitOpenProps(reading);
 
   const postmark = buildArrivedPostmark(letter);
   const heading =
@@ -78,39 +79,58 @@ export default async function MailLetterPage({
         </nav>
         <RichReader
           document={letter.document}
+          preview={kit.preview}
+          initiallyOpen={kit.initiallyOpen}
+          briefReplay={kit.briefReplay}
           adornment={postmark ? <ArrivedPostmark mark={postmark} /> : undefined}
         />
       </main>
     );
   return (
-    <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
-      <section className="mx-auto max-w-2xl rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-sm text-[#8a6a45]">
-              {heading} · 来自 {sender.name}
-            </p>
-            <h1 className="mt-4 text-3xl">见字如面，{user.name}</h1>
+    <PlainLetterOpening
+      ceremony={reading.ceremony}
+      replay={reading.replay}
+      envelope={{
+        title: "见字如面",
+        to: user.name,
+        from: sender.name,
+        postmark: "",
+      }}
+      adornment={postmark ? <ArrivedPostmark mark={postmark} /> : undefined}
+      route={<MailRoute letter={letter} />}
+    >
+      <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
+        <section className="mx-auto max-w-2xl rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-sm text-[#8a6a45]">
+                {heading} · 来自 {sender.name}
+              </p>
+              <h1 className="mt-4 text-3xl">见字如面，{user.name}</h1>
+            </div>
+            {postmark ? (
+              <ArrivedPostmark mark={postmark} className="self-end sm:self-start" />
+            ) : null}
           </div>
-          {postmark ? (
-            <ArrivedPostmark mark={postmark} className="self-end sm:self-start" />
-          ) : null}
-        </div>
-        <MailRoute className="mt-6" letter={letter} />
-        <article className="mt-8 whitespace-pre-wrap break-words leading-8">
-          {letter.content}
-        </article>
-        <p className="mt-8">
-          你的公开邮寄号：
-          <span className="select-all font-mono">{user.publicId}</span>
-        </p>
-        <Link className="mt-6 block underline" href="/app/contacts">
-          翻开通信簿 →
-        </Link>
-        <Link className="mt-4 block" href="/app/settings">
-          设置收信邮局 →
-        </Link>
-      </section>
-    </main>
+          <MailRoute className="mt-6" letter={letter} />
+          <article
+            className="mt-8 whitespace-pre-wrap break-words leading-8"
+            data-testid="letter-body"
+          >
+            {letter.content}
+          </article>
+          <p className="mt-8">
+            你的公开邮寄号：
+            <span className="select-all font-mono">{user.publicId}</span>
+          </p>
+          <Link className="mt-6 block underline" href="/app/contacts">
+            翻开通信簿 →
+          </Link>
+          <Link className="mt-4 block" href="/app/settings">
+            设置收信邮局 →
+          </Link>
+        </section>
+      </main>
+    </PlainLetterOpening>
   );
 }
