@@ -37,6 +37,9 @@ yarn-error.log*
 # letter editor uploads
 public/letter-media/**/uploads/
 
+# Copied from maplibre-gl before dev/build. BSD-3-Clause; not a secret.
+/public/vendor/maplibre-gl-worker.mjs
+
 # vercel
 .vercel
 

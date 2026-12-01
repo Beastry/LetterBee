@@ -78,7 +78,7 @@ export default async function AppHomePage() {
           >
             <h2 className="text-2xl font-semibold">邮路地图</h2>
             <p className="mt-3 leading-7 text-[#6f5a43]">
-              查看城市邮局和未来的信件路线。
+              查看邮局点位，以及还在路上或已到达的信。
             </p>
           </Link>
         </section>

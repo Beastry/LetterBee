@@ -7,6 +7,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { getReadableMailLetter, markMailLetterOpened } from "@/lib/mail-store";
+import { MailRoute } from "./mail-route";
 
 function shanghaiTime(value: string) {
   return new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
@@ -39,6 +40,7 @@ export default async function MailLetterPage({
               ? `${shanghaiTime(letter.deliveredAt)}（上海时区）`
               : "正在计算"}
           </p>
+          <MailRoute className="mt-6" letter={letter} />
           <Link className="mt-8 block underline" href="/app">
             返回邮局 →
           </Link>
@@ -64,6 +66,9 @@ export default async function MailLetterPage({
   if (letter.document)
     return (
       <main className="lb-skin rich-reader-shell">
+        <div className="relative z-40 mx-auto max-w-2xl px-4 pt-4">
+          <MailRoute letter={letter} />
+        </div>
         <nav className="dock glass">
           <Link href="/app">邮局</Link>
           <span>
@@ -91,6 +96,7 @@ export default async function MailLetterPage({
             <ArrivedPostmark mark={postmark} className="self-end sm:self-start" />
           ) : null}
         </div>
+        <MailRoute className="mt-6" letter={letter} />
         <article className="mt-8 whitespace-pre-wrap break-words leading-8">
           {letter.content}
         </article>
