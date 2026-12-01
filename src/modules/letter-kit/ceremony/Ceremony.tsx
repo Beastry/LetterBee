@@ -40,6 +40,7 @@ export function LetterCeremony({
   postmark,
   locked,
   adornment,
+  brief = false,
   onOpen,
   onMusic,
 }: {
@@ -49,10 +50,12 @@ export function LetterCeremony({
   postmark: string;
   locked?: string;
   adornment?: ReactNode;
+  /** Skip the desk and run the knife animation faster. For an optional replay, not the first opening. */
+  brief?: boolean;
   onOpen: () => void;
   onMusic: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>("desk");
+  const [phase, setPhase] = useState<Phase>(brief ? "sealed" : "desk");
   const [magnify, setMagnify] = useState(false);
   const [envClass, setEnvClass] = useState("");
   const [wrapClass, setWrapClass] = useState("");
@@ -112,6 +115,7 @@ export function LetterCeremony({
   async function startCeremony() {
     if (locked || opening.current) return;
     opening.current = true;
+    if (brief) fast.current = true;
     setMagnify(false);
     setPhase("opening");
     onMusic();

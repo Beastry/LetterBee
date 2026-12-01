@@ -20,6 +20,8 @@ export function LetterExperience({
   style,
   lockedUntil,
   adornment,
+  initiallyOpen = false,
+  briefReplay = false,
 }: {
   view: LetterView;
   preview?: boolean;
@@ -28,9 +30,14 @@ export function LetterExperience({
   style?: Appearance;
   lockedUntil?: string;
   adornment?: ReactNode;
+  /** Start on the letter paper. Does not hide the optional reseal control. */
+  initiallyOpen?: boolean;
+  /** A later reseal uses the shorter envelope replay. */
+  briefReplay?: boolean;
 }) {
   const [sealImage, setSealImage] = useState<string | null>(null);
-  const [open, setOpen] = useState(preview);
+  const [open, setOpen] = useState(preview || initiallyOpen);
+  const [replayBrief, setReplayBrief] = useState(false);
   const [duckedIds, setDuckedIds] = useState<string[]>([]);
   const bgmRef = useRef<BgmPlayerHandle>(null);
 
@@ -78,6 +85,7 @@ export function LetterExperience({
                 <button
                   type="button"
                   onClick={() => {
+                    if (briefReplay) setReplayBrief(true);
                     setOpen(false);
                     setDuckedIds([]);
                     bgmRef.current?.stop();
@@ -99,6 +107,7 @@ export function LetterExperience({
           postmark={view.envelope.postmark}
           locked={lockedUntil}
           adornment={adornment}
+          brief={replayBrief}
           onMusic={() => bgmRef.current?.start()}
           onOpen={() => setOpen(true)}
         />
