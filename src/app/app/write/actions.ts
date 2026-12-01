@@ -8,7 +8,7 @@ import {
 } from "@/lib/mail-store";
 export async function createInviteLetterAction(form: FormData) {
   const rawUser = await getCurrentUser();
-  if (!rawUser) redirect("/login?next=/app/write");
+  if (!rawUser) return redirect("/login?next=/app/write");
   const user = await ensurePublicId(rawUser);
   const recipientHintName = String(form.get("recipientHintName") ?? "").trim();
   const content = String(form.get("content") ?? "").trim();
@@ -24,19 +24,19 @@ export async function createInviteLetterAction(form: FormData) {
     expiresInDays < 1 ||
     expiresInDays > 30
   )
-    redirect("/app/write?mode=new&error=invalid");
+    return redirect("/app/write?mode=new&error=invalid");
   const invitation = await createInvitationWithLetter(user, {
     recipientHintName,
     content,
     passphrase,
     expiresInDays,
   });
-  redirect(`/app/write/invite-created?token=${invitation.token}`);
+  return redirect(`/app/write/invite-created?token=${invitation.token}`);
 }
 
 export async function sendConnectedLetterAction(form: FormData) {
   const rawUser = await getCurrentUser();
-  if (!rawUser) redirect("/login?next=/app/write");
+  if (!rawUser) return redirect("/login?next=/app/write");
   const user = await ensurePublicId(rawUser);
   const recipientPublicId = String(form.get("recipientPublicId") ?? "");
   const contactUserId = String(form.get("contactUserId") ?? "");
@@ -50,9 +50,9 @@ export async function sendConnectedLetterAction(form: FormData) {
     });
   } catch (error) {
     if (!(error instanceof SendLetterError)) throw error;
-    redirect(
+    return redirect(
       `/app/write?mode=${contactUserId ? "contacts" : "public"}&to=${encodeURIComponent(recipientPublicId)}&error=${encodeURIComponent(error.message)}`,
     );
   }
-  redirect(`/app/write/sent?id=${encodeURIComponent(id)}`);
+  return redirect(`/app/write/sent?id=${encodeURIComponent(id)}`);
 }

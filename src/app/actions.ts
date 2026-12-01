@@ -16,18 +16,18 @@ export async function loginAction(formData: FormData) {
 
   const next = safeNextPath(String(formData.get("next") ?? ""));
   if (!name || name.length > 24) {
-    redirect(`/login?error=missing-name&next=${encodeURIComponent(next)}`);
+    return redirect(`/login?error=missing-name&next=${encodeURIComponent(next)}`);
   }
   const existing = await getCurrentUser();
   await setCurrentUser({ ...(existing ?? {}), name });
-  redirect(next);
+  return redirect(next);
 }
 
 export async function saveProfileAction(formData: FormData) {
   const currentUser = await getCurrentUser();
 
   if (!currentUser) {
-    redirect("/login");
+    return redirect("/login");
   }
 
   const cityId = String(formData.get("cityId") ?? "");
@@ -39,7 +39,7 @@ export async function saveProfileAction(formData: FormData) {
   });
 
   if (!result.ok) {
-    redirect(`/app/settings?error=${encodeURIComponent(result.error)}`);
+    return redirect(`/app/settings?error=${encodeURIComponent(result.error)}`);
   }
 
   const userWithId = await ensurePublicId(currentUser);
@@ -49,10 +49,10 @@ export async function saveProfileAction(formData: FormData) {
     postOfficeId,
   });
 
-  redirect("/app");
+  return redirect("/app");
 }
 
 export async function logoutAction() {
   await clearCurrentUser();
-  redirect("/");
+  return redirect("/");
 }
