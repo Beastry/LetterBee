@@ -84,6 +84,9 @@ it("深圳到成都的信在到达前收件人不可读，到达后可拆阅并�
   expect(early?.inTransit).toBe(true);
   expect(early?.letter.content).toBe("");
   expect(early?.letter.document).toBeUndefined();
+  expect(early?.letter.senderPostOfficeId).toBe("shenzhen-central");
+  expect(early?.letter.recipientPostOfficeId).toBe("chengdu-central");
+  expect(early?.letter.deliveredAt).toBe(letter.deliveredAt);
   expect((await getReadableMailLetter(a.id, letter.id, "2026-11-29", sentAt))?.letter.content).toBe("见字如面");
   const arrivedAt = new Date(Date.parse(letter.deliveredAt!) + 1000);
   await refreshArrivedLetters(arrivedAt);
@@ -91,6 +94,8 @@ it("深圳到成都的信在到达前收件人不可读，到达后可拆阅并�
   const delivered = await getReadableMailLetter(b.id, letter.id, "2026-11-29", arrivedAt);
   expect(delivered?.inTransit).toBe(false);
   expect(delivered?.letter.content).toBe("见字如面");
+  expect(delivered?.letter.senderPostOfficeId).toBe("shenzhen-central");
+  expect(delivered?.letter.recipientPostOfficeId).toBe("chengdu-central");
   await markMailLetterOpened(b.id, letter.id, arrivedAt);
   expect((await loadMailStore()).letters[0]).toMatchObject({ status: "OPENED", openedAt: arrivedAt.toISOString() });
 });
