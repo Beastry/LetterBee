@@ -109,12 +109,15 @@ describe("arrived letter reading", () => {
 describe("opening presentation", () => {
   it("shows the envelope before the paper on a first open", () => {
     const html = renderToStaticMarkup(
-      createElement(PlainLetterOpening, {
-        ceremony: true,
-        replay: false,
-        envelope: { title: "信", to: "收", from: "寄", postmark: "" },
-        children: createElement("p", { "data-testid": "letter-body" }),
-      }),
+      createElement(
+        PlainLetterOpening,
+        {
+          ceremony: true,
+          replay: false,
+          envelope: { title: "信", to: "收", from: "寄", postmark: "" },
+        },
+        createElement("p", { "data-testid": "letter-body" }),
+      ),
     );
     expect(html).toContain('data-testid="open-seal"');
     expect(html).toContain("用拆信刀划开火漆");
@@ -127,12 +130,15 @@ describe("opening presentation", () => {
 
   it("shows the paper immediately when the ceremony is not required", () => {
     const opened = renderToStaticMarkup(
-      createElement(PlainLetterOpening, {
-        ceremony: false,
-        replay: true,
-        envelope: { title: "信", to: "收", from: "寄", postmark: "" },
-        children: createElement("p", { "data-testid": "letter-body" }),
-      }),
+      createElement(
+        PlainLetterOpening,
+        {
+          ceremony: false,
+          replay: true,
+          envelope: { title: "信", to: "收", from: "寄", postmark: "" },
+        },
+        createElement("p", { "data-testid": "letter-body" }),
+      ),
     );
     expect(opened).toContain('data-testid="letter-body"');
     expect(opened).toContain('data-testid="replay-opening"');
@@ -141,12 +147,15 @@ describe("opening presentation", () => {
     expect(opened).not.toContain('data-testid="envelope-stage"');
 
     const fromSender = renderToStaticMarkup(
-      createElement(PlainLetterOpening, {
-        ceremony: false,
-        replay: false,
-        envelope: { title: "信", to: "收", from: "寄", postmark: "" },
-        children: createElement("p", { "data-testid": "letter-body" }),
-      }),
+      createElement(
+        PlainLetterOpening,
+        {
+          ceremony: false,
+          replay: false,
+          envelope: { title: "信", to: "收", from: "寄", postmark: "" },
+        },
+        createElement("p", { "data-testid": "letter-body" }),
+      ),
     );
     expect(fromSender).toContain('data-testid="letter-body"');
     expect(fromSender).not.toContain('data-testid="replay-opening"');

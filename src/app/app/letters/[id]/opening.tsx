@@ -17,7 +17,7 @@ export function PlainLetterOpening({
   envelope: { title: string; to: string; from: string; postmark: string };
   adornment?: ReactNode;
   route?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(!ceremony);
   const [brief, setBrief] = useState(false);
