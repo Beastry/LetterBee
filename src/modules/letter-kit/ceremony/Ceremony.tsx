@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const knifeSrc = new URL("./assets/knife.svg", import.meta.url).href;
 
@@ -39,6 +39,7 @@ export function LetterCeremony({
   from,
   postmark,
   locked,
+  adornment,
   onOpen,
   onMusic,
 }: {
@@ -47,6 +48,7 @@ export function LetterCeremony({
   from: string;
   postmark: string;
   locked?: string;
+  adornment?: ReactNode;
   onOpen: () => void;
   onMusic: () => void;
 }) {
@@ -212,6 +214,11 @@ export function LetterCeremony({
     <>
       <div className={`stage ${phase === "desk" ? "show" : ""}`} aria-label="信笺">
         <div className="stage-paper">
+          {adornment ? (
+            <div className="pointer-events-none absolute top-7 right-7 z-20">
+              {adornment}
+            </div>
+          ) : null}
           <p className="stage-kicker">LETTERS</p>
           <h1 className="stage-title">{title || "给你的信"}</h1>
           <p className="stage-hint">桌上有一封信 · 慢慢拆开</p>

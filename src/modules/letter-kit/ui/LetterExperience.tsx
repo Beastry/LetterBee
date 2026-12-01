@@ -19,6 +19,7 @@ export function LetterExperience({
   music,
   style,
   lockedUntil,
+  adornment,
 }: {
   view: LetterView;
   preview?: boolean;
@@ -26,6 +27,7 @@ export function LetterExperience({
   music?: Music;
   style?: Appearance;
   lockedUntil?: string;
+  adornment?: ReactNode;
 }) {
   const [sealImage, setSealImage] = useState<string | null>(null);
   const [open, setOpen] = useState(preview);
@@ -65,6 +67,11 @@ export function LetterExperience({
       {open ? (
         <div id="yearView" className="on" data-testid="letter-open">
           <article className="ypaper" id="ypaper">
+            {adornment ? (
+              <div className="pointer-events-none absolute top-7 right-7 z-20">
+                {adornment}
+              </div>
+            ) : null}
             {reading ? reading(setDucked) : <LetterBlocks blocks={view.blocks} setDucked={setDucked} />}
             <div className="reading-actions">
               {!preview && (
@@ -91,6 +98,7 @@ export function LetterExperience({
           from={view.envelope.from}
           postmark={view.envelope.postmark}
           locked={lockedUntil}
+          adornment={adornment}
           onMusic={() => bgmRef.current?.start()}
           onOpen={() => setOpen(true)}
         />
