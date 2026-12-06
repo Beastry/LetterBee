@@ -7,6 +7,31 @@ export type CityWithPostOffices = {
   }>;
 };
 
+/** Login form `maxLength` and the server check in `loginAction` share this limit. */
+export const DISPLAY_NAME_MAX_LENGTH = 24;
+
+export type DisplayNameResult =
+  | { ok: true; name: string }
+  | { ok: false; error: string };
+
+/** Same rule as login: trim, require a name, reject anything longer than 24 characters. */
+export function validateDisplayName(raw: string): DisplayNameResult {
+  const name = raw.trim();
+
+  if (!name) {
+    return { ok: false, error: "昵称不能为空。" };
+  }
+
+  if (name.length > DISPLAY_NAME_MAX_LENGTH) {
+    return {
+      ok: false,
+      error: `昵称不能超过 ${DISPLAY_NAME_MAX_LENGTH} 个字。`,
+    };
+  }
+
+  return { ok: true, name };
+}
+
 export type ProfileSelectionResult =
   | { ok: true }
   | { ok: false; error: string };

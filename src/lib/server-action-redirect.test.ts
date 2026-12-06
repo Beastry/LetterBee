@@ -130,7 +130,7 @@ it("保存邮局与退出的 fetch / 303 目标都只有一层 prefix", async ()
   headerState.current = new Headers({ "next-action": "save" });
 
   await expect(
-    saveProfileAction(form({ cityId: "shenzhen", postOfficeId: "shenzhen-central" })),
+    saveProfileAction(form({ name: "新草", cityId: "shenzhen", postOfficeId: "shenzhen-central" })),
   ).rejects.toThrow(/^\/app$/);
   expect(clientAddBasePath(redirected.path)).toBe("/letterbee/app");
 
@@ -140,14 +140,36 @@ it("保存邮局与退出的 fetch / 303 目标都只有一层 prefix", async ()
   headerState.current = new Headers();
   session.user = { id: "user-1", name: "新草", publicId: "pub-1" };
   await expect(
-    saveProfileAction(form({ cityId: "shenzhen", postOfficeId: "shenzhen-central" })),
+    saveProfileAction(form({ name: " 青禾 ", cityId: "shenzhen", postOfficeId: "shenzhen-central" })),
   ).rejects.toThrow(/^\/letterbee\/app$/);
+  expect(session.user).toMatchObject({
+    id: "user-1",
+    publicId: "pub-1",
+    name: "青禾",
+    cityId: "shenzhen",
+    postOfficeId: "shenzhen-central",
+  });
   await expect(logoutAction()).rejects.toThrow(/^\/letterbee\/$/);
 
   session.user = null;
   headerState.current = new Headers({ "next-action": "save" });
   await expect(saveProfileAction(form({}))).rejects.toThrow(/^\/login$/);
   expect(clientAddBasePath(redirected.path)).toBe("/letterbee/login");
+
+  session.user = { id: "user-1", name: "新草", publicId: "pub-1" };
+  for (const [name, message] of [
+    ["   ", "昵称不能为空。"],
+    ["草".repeat(25), "昵称不能超过 24 个字。"],
+  ] as const) {
+    await expect(
+      saveProfileAction(form({ name, cityId: "chengdu", postOfficeId: "chengdu-central" })),
+    ).rejects.toThrow(/^\/app\/settings\?error=/);
+    expect(clientAddBasePath(redirected.path)).toBe(
+      `/letterbee/app/settings?error=${encodeURIComponent(message)}`,
+    );
+    expect(decodeURIComponent(redirected.path)).not.toContain("/letterbee/letterbee");
+    expect(session.user).toMatchObject({ name: "新草", publicId: "pub-1" });
+  }
 });
 
 it("缺昵称的登录回跳也不会叠 prefix", async () => {
