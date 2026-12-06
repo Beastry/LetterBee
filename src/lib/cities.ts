@@ -108,3 +108,26 @@ export function findPostOffice(
 ): PostOfficeOption | undefined {
   return findCityForPostOffice(postOfficeId)?.office;
 }
+
+export function postOfficesForCity(
+  cityId: string,
+  cities: readonly CityOption[] = cityOptions,
+): PostOfficeOption[] {
+  return cities.find((city) => city.id === cityId)?.postOffices ?? [];
+}
+
+/** The city's default post office is the first one in its list. */
+export function selectedPostOfficeIdForCity(
+  cityId: string,
+  currentPostOfficeId?: string,
+  cities: readonly CityOption[] = cityOptions,
+): string | undefined {
+  const postOffices = postOfficesForCity(cityId, cities);
+  if (
+    currentPostOfficeId &&
+    postOffices.some((office) => office.id === currentPostOfficeId)
+  ) {
+    return currentPostOfficeId;
+  }
+  return postOffices[0]?.id;
+}
