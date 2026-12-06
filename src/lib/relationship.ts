@@ -8,6 +8,8 @@ export function normalizePair(userAId: string, userBId: string) {
 export function canSendLetter(status: RelationshipStatus) { return status === "CONNECTED"; }
 export function canArchive(status: RelationshipStatus) { return status === "CONNECTED"; }
 export function canRestore(status: RelationshipStatus) { return status === "ARCHIVED"; }
+/** Connected contacts can be blocked. Archived contacts can be blocked too; that replaces ARCHIVED with BLOCKED on the same shared row. */
+export function canBlock(status: RelationshipStatus) { return status === "CONNECTED" || status === "ARCHIVED"; }
 /** Reason a letter cannot be sent. Call only when `canSendLetter` is false. */
 export function sendLetterDeniedReason(status?: RelationshipStatus) {
   if (status === "BLOCKED") return "你们之间已设置拒收，暂时不能寄信。";

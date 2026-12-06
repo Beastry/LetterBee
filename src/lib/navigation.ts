@@ -1,11 +1,14 @@
 const CONTACTS_HOME = "/app/contacts";
 const CONTACTS_ARCHIVED = "/app/contacts/archived";
+const CONTACTS_BLOCKED = "/app/contacts/blocked";
+const CONTACT_LIST_PATHS = new Set([CONTACTS_HOME, CONTACTS_ARCHIVED, CONTACTS_BLOCKED]);
+const RESERVED_CONTACT_SEGMENTS = new Set(["archived", "blocked"]);
 
-/** Archive and restore forms may only return to the address book, not an open redirect. */
+/** Archive, restore, and block forms may only return to the address book, not an open redirect. */
 export function safeContactsReturnPath(value: string, fallback = CONTACTS_HOME) {
-  if (value === CONTACTS_HOME || value === CONTACTS_ARCHIVED) return value;
+  if (CONTACT_LIST_PATHS.has(value)) return value;
   const match = /^\/app\/contacts\/([A-Za-z0-9_-]{8,80})$/.exec(value);
-  if (!match || match[1] === "archived") return fallback;
+  if (!match || RESERVED_CONTACT_SEGMENTS.has(match[1])) return fallback;
   return `${CONTACTS_HOME}/${match[1]}`;
 }
 

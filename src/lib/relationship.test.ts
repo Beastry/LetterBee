@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canArchive, canRestore, canSendLetter, createConnectedRelationship, normalizePair, sendLetterDeniedReason } from "./relationship";
+import { canArchive, canBlock, canRestore, canSendLetter, createConnectedRelationship, normalizePair, sendLetterDeniedReason } from "./relationship";
 it("双方顺序不会生成两个关系", () => {
   expect(normalizePair("b", "a")).toEqual(normalizePair("a", "b"));
   expect(() => normalizePair("a", "a")).toThrow();
@@ -18,4 +18,12 @@ it("只有正在通邮的关系可以归档，只有已归档的关系可以恢�
   expect(canRestore("ARCHIVED")).toBe(true);
   for (const status of ["BLOCKED", "ARCHIVED", "PENDING_INVITE"] as const) expect(canArchive(status)).toBe(false);
   for (const status of ["CONNECTED", "BLOCKED", "PENDING_INVITE"] as const) expect(canRestore(status)).toBe(false);
+});
+it("正在通邮或已归档的关系可以屏蔽，已屏蔽和未通邮的不能", () => {
+  expect(canBlock("CONNECTED")).toBe(true);
+  expect(canBlock("ARCHIVED")).toBe(true);
+  for (const status of ["BLOCKED", "PENDING_INVITE"] as const) expect(canBlock(status)).toBe(false);
+  expect(canSendLetter("BLOCKED")).toBe(false);
+  expect(canArchive("BLOCKED")).toBe(false);
+  expect(canRestore("BLOCKED")).toBe(false);
 });

@@ -28,6 +28,7 @@ import {
 } from "./invite";
 import {
   canArchive,
+  canBlock,
   canRestore,
   canSendLetter,
   createConnectedRelationship,
@@ -412,7 +413,12 @@ export async function listArchivedRelationshipsForUser(userId: string) {
   return listRelationshipsByStatus(store, userId, "ARCHIVED");
 }
 
-/** Connected or archived pair, so an archived contact's timeline stays reachable. */
+export async function listBlockedRelationshipsForUser(userId: string) {
+  const store = await loadMailStore();
+  return listRelationshipsByStatus(store, userId, "BLOCKED");
+}
+
+/** Connected, archived, or blocked pair, so the correspondence page stays reachable. */
 export async function getAddressBookRelationship(
   userId: string,
   contactId: string,
@@ -423,7 +429,9 @@ export async function getAddressBookRelationship(
   if (
     !relationship ||
     !contact ||
-    (relationship.status !== "CONNECTED" && relationship.status !== "ARCHIVED")
+    (relationship.status !== "CONNECTED" &&
+      relationship.status !== "ARCHIVED" &&
+      relationship.status !== "BLOCKED")
   ) {
     return null;
   }
@@ -535,6 +543,41 @@ export function restoreRelationshipForUser(
       throw new RelationshipArchiveError("只有已归档的通信可以恢复通邮。");
     }
     relationship.status = "CONNECTED";
+    relationship.updatedAt = now.toISOString();
+    return { ...relationship };
+  });
+}
+
+export class RelationshipBlockError extends Error {}
+
+/**
+ * One normalized relationship row is shared by both people.
+ * Blocking changes that single status for both address books.
+ * Connected and archived contacts can be blocked. An archived row becomes
+ * BLOCKED rather than staying archived. Invite-refused BLOCKED rows are left
+ * as they are. Letters and the relationship row are not deleted.
+ */
+export function blockRelationshipForUser(
+  userId: string,
+  contactUserId: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    const relationship = findParticipantRelationship(
+      store,
+      userId,
+      contactUserId,
+    );
+    if (!relationship) {
+      throw new RelationshipBlockError("没有找到这段通信关系。");
+    }
+    if (relationship.status === "BLOCKED") {
+      throw new RelationshipBlockError("这段通信已经屏蔽。");
+    }
+    if (!canBlock(relationship.status)) {
+      throw new RelationshipBlockError("只有正在通邮或已归档的联系人可以屏蔽。");
+    }
+    relationship.status = "BLOCKED";
     relationship.updatedAt = now.toISOString();
     return { ...relationship };
   });
