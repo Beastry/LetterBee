@@ -11,6 +11,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 import { setCurrentUser } from "./session";
+import { describeDraftRecipient } from "./draft-address";
 import {
   attachDraftMedia,
   claimInvitation,
@@ -18,6 +19,8 @@ import {
   createMailDraft,
   getMailDraft,
   getReadableMailLetter,
+  listMailboxLetters,
+  listUnsentDrafts,
   loadMailStore,
   readableDraftMedia,
   refreshArrivedLetters,
@@ -470,4 +473,153 @@ it("11种中性物件可经过草稿到寄出快照，并保持源布局字段",
     r: -5,
     mode: "wrap",
   });
+});
+it("草稿记下正文和收件人，再次登录仍可寄出；对方看不见，超字数可存不可寄", async () => {
+  const author = await registerMailUser({
+      name: "寄信人",
+      cityId: "shenzhen",
+      postOfficeId: "shenzhen-central",
+    }),
+    friend = await registerMailUser({
+      name: "收信人",
+      postOfficeId: "chengdu-central",
+    });
+  const introduced = await createInvitationWithLetter(author, {
+    recipientHintName: "收信人",
+    content: "先通邮",
+    expiresInDays: 7,
+  });
+  expect((await claimInvitation(introduced.token, friend, "", "accept")).ok).toBe(
+    true,
+  );
+  await setCurrentUser(author);
+  const made = await create(req("/api/mail-drafts", "POST"));
+  expect(made.status).toBe(201);
+  const created = (await made.json()) as {
+    id: string;
+    document: RichDocument;
+  };
+  created.document.paragraphs[0].text = "未寄出的正文";
+  const contactAddress = {
+    mode: "contact" as const,
+    recipientHintName: "",
+    contactUserId: friend.id,
+    recipientPublicId: "",
+  };
+  const saved = await put(
+    req("/api/mail-drafts/" + created.id, "PUT", {
+      revision: 0,
+      document: created.document,
+      address: contactAddress,
+    }),
+    context(created.id),
+  );
+  expect(saved.status).toBe(200);
+  const kept = await saveMailDraft(
+    author.id,
+    created.id,
+    1,
+    created.document,
+  );
+  expect(kept.address).toEqual(contactAddress);
+  expect(kept.revision).toBe(2);
+  const resumed = await registerMailUser({ name: "寄信人" });
+  expect(resumed).toMatchObject({
+    id: author.id,
+    postOfficeId: "shenzhen-central",
+  });
+  const reopened = await getMailDraft(resumed.id, created.id);
+  expect(reopened.document.paragraphs[0].text).toBe("未寄出的正文");
+  expect(reopened.address).toEqual(contactAddress);
+  expect(describeDraftRecipient(reopened, [friend])).toBe("通信簿 · 收信人");
+  expect(await listUnsentDrafts(resumed.id)).toHaveLength(1);
+  expect((await loadMailStore()).letters).toHaveLength(1);
+  await expect(getMailDraft(friend.id, created.id)).rejects.toThrow("找不到");
+  expect(await listUnsentDrafts(friend.id)).toEqual([]);
+  expect(JSON.stringify(await listMailboxLetters(friend.id))).not.toContain(
+    "未寄出的正文",
+  );
+  const hint = {
+    mode: "new" as const,
+    recipientHintName: "小林",
+    contactUserId: "",
+    recipientPublicId: "",
+  };
+  const second = await createMailDraft(resumed);
+  second.document.paragraphs[0].text = "给新人的草稿";
+  await saveMailDraft(resumed.id, second.id, 0, second.document, hint);
+  const hinted = await getMailDraft(resumed.id, second.id);
+  expect(hinted.address).toEqual(hint);
+  expect(describeDraftRecipient(hinted)).toBe("写给新人 · 小林");
+  expect(
+    describeDraftRecipient({
+      address: {
+        mode: "public",
+        recipientHintName: "",
+        contactUserId: "",
+        recipientPublicId: "AbC1234",
+      },
+    }),
+  ).toBe("公开邮寄号 · AbC1234");
+  const over = await createMailDraft(resumed);
+  over.document.paragraphs = [
+    { id: "a", text: "字".repeat(400) },
+    { id: "b", text: "字".repeat(401) },
+  ];
+  await saveMailDraft(resumed.id, over.id, 0, over.document, hint);
+  await expect(
+    sendLetterToConnected(resumed, {
+      contactUserId: friend.id,
+      content: "",
+      draft: { id: over.id, revision: 1 },
+    }),
+  ).rejects.toThrow("800");
+  expect((await getMailDraft(resumed.id, over.id)).letterId).toBeUndefined();
+  await expect(
+    saveMailDraft(resumed.id, over.id, 1, over.document, { mode: "sideways" }),
+  ).rejects.toThrow("收件人选择无效");
+  await expect(
+    saveMailDraft(resumed.id, over.id, 1, over.document, {
+      mode: "new",
+      recipientHintName: "名".repeat(41),
+      contactUserId: "",
+      recipientPublicId: "",
+    }),
+  ).rejects.toThrow("对方称呼最多40字");
+  expect((await getMailDraft(resumed.id, over.id)).revision).toBe(1);
+  const letterId = await sendLetterToConnected(resumed, {
+    contactUserId: friend.id,
+    content: "",
+    draft: { id: created.id, revision: 2 },
+  });
+  expect(
+    (await listUnsentDrafts(resumed.id)).some((draft) => draft.id === created.id),
+  ).toBe(false);
+  expect(
+    (await loadMailStore()).letters.find((letter) => letter.id === letterId),
+  ).toMatchObject({ status: "IN_TRANSIT", recipientId: friend.id });
+  const readable = await getReadableMailLetter(friend.id, letterId, "2026-11-17");
+  expect(readable?.inTransit).toBe(true);
+  expect(readable?.letter.document).toBeUndefined();
+  expect(readable?.letter.content).toBe("");
+  expect(JSON.stringify(readable)).not.toContain("未寄出的正文");
+  const invitation = await createInvitationWithLetter(resumed, {
+    recipientHintName: "小林",
+    content: "",
+    expiresInDays: 7,
+    draft: { id: second.id, revision: 1 },
+  });
+  expect(
+    (await listUnsentDrafts(resumed.id)).some((draft) => draft.id === second.id),
+  ).toBe(false);
+  expect(
+    (await loadMailStore()).letters.find((letter) => letter.id === invitation.letterId)
+      ?.status,
+  ).toBe("PENDING_INVITE");
+  expect(
+    await getReadableMailLetter(friend.id, invitation.letterId, "2026-11-17"),
+  ).toBeNull();
+  expect((await listUnsentDrafts(resumed.id)).map((draft) => draft.id)).toEqual([
+    over.id,
+  ]);
 });

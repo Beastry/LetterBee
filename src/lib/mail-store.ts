@@ -7,6 +7,10 @@ import {
   visibleDocument,
   type RichDocument,
 } from "@/modules/letter-kit/rich/model";
+import {
+  parseDraftAddress,
+  type MailDraftAddress,
+} from "./draft-address";
 import { mailSnapshotStorage } from "./persistence";
 import { randomUUID } from "node:crypto";
 import { allocatePublicId } from "./public-id";
@@ -168,6 +172,7 @@ export type MailDraft = {
   createdAt: string;
   updatedAt: string;
   letterId?: string;
+  address?: MailDraftAddress;
 };
 export type MailMedia = {
   id: string;
@@ -220,7 +225,14 @@ export function registerMailUser(user: {
   postOfficeId?: string;
 }) {
   return update(async (store) => {
-    const id = user.id || `c${randomUUID().replaceAll("-", "")}`;
+    let id = user.id;
+    if (!id) {
+      // Nickname login drops the cookie on logout; the same name resumes that mailbox.
+      const sameName = Object.values(store.users)
+        .filter((item) => item.name === user.name)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      id = sameName[0]?.id || `c${randomUUID().replaceAll("-", "")}`;
+    }
     const previous = store.users[id];
     let publicId = previous?.publicId || user.publicId;
     if (
@@ -234,6 +246,7 @@ export function registerMailUser(user: {
       );
     }
     const registered: MailUser = {
+      ...(!user.id && previous ? previous : {}),
       ...user,
       id,
       publicId,
@@ -546,11 +559,18 @@ export function createMailDraft(user: MailUser) {
 export async function getMailDraft(userId: string, id: string) {
   return ownedDraft(await loadMailStore(), userId, id, false);
 }
+export async function listUnsentDrafts(userId: string) {
+  const store = await loadMailStore();
+  return Object.values(store.drafts)
+    .filter((draft) => draft.ownerId === userId && !draft.letterId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
 export function saveMailDraft(
   userId: string,
   id: string,
   revision: number,
   value: unknown,
+  address?: unknown,
 ) {
   return update((store) => {
     const draft = ownedDraft(store, userId, id);
@@ -558,6 +578,7 @@ export function saveMailDraft(
       throw new RichLetterError("另一处已保存，请刷新避免覆盖", 409);
     const document = parseRichDocument(value);
     assertMedia(store, draft, document);
+    if (address !== undefined) draft.address = parseDraftAddress(address);
     Object.assign(draft, {
       document,
       revision: revision + 1,
