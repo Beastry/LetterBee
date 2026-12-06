@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appPath } from "@/lib/app-path";
+import {
+  describeDraftRecipient,
+  type MailDraftAddress,
+} from "@/lib/draft-address";
 import type { MailDraft } from "@/lib/mail-store";
 import {
   blankItem,
@@ -44,6 +48,16 @@ const json = (data: unknown) => ({
   body: JSON.stringify(data),
 });
 type Contact = { id: string; name: string; publicId: string };
+function startingMode(
+  draft: MailDraft,
+  initialTo: string,
+  initialMode?: string,
+): MailDraftAddress["mode"] {
+  if (draft.address?.mode) return draft.address.mode;
+  if (initialTo || initialMode === "public") return "public";
+  if (initialMode === "contacts" || initialMode === "contact") return "contact";
+  return "new";
+}
 export function RichComposer({
   draft,
   contacts,
@@ -77,18 +91,30 @@ export function RichComposer({
     saving = useRef(false);
   const [capture] = useState(createCaptureTools);
   useEffect(() => () => capture.dispose(), [capture]);
-  const [mode, setMode] = useState(
-      initialTo || initialMode === "public"
-        ? "public"
-        : initialMode === "contacts" || initialMode === "contact"
-          ? "contact"
-          : "new",
+  const [mode, setMode] = useState<MailDraftAddress["mode"]>(
+      startingMode(draft, initialTo, initialMode),
     ),
-    [recipientPublicId, setPublicId] = useState(initialTo),
-    [contactUserId, setContact] = useState(contacts[0]?.id || ""),
-    [recipientHintName, setRecipient] = useState(""),
+    [recipientPublicId, setPublicId] = useState(
+      draft.address?.recipientPublicId ?? initialTo,
+    ),
+    [contactUserId, setContact] = useState(
+      draft.address?.contactUserId || contacts[0]?.id || "",
+    ),
+    [recipientHintName, setRecipient] = useState(
+      draft.address?.recipientHintName ?? "",
+    ),
     [passphrase, setPassphrase] = useState(""),
     [expiresInDays, setDays] = useState(7);
+  const addressRef = useRef({
+    mode,
+    recipientHintName,
+    contactUserId,
+    recipientPublicId,
+  });
+  function rememberAddress(patch: Partial<MailDraftAddress>) {
+    addressRef.current = { ...addressRef.current, ...patch };
+    setDirty(true);
+  }
   const change = useCallback((fn: (d: RichDocument) => void, record = true) => {
     const next = structuredClone(current.current);
     fn(next);
@@ -122,7 +148,11 @@ export function RichComposer({
     try {
       const saved = await request<MailDraft>(`/api/mail-drafts/${draft.id}`, {
         method: "PUT",
-        ...json({ revision: rev.current, document: value }),
+        ...json({
+          revision: rev.current,
+          document: value,
+          address: addressRef.current,
+        }),
       });
       rev.current = saved.revision;
       setRevision(saved.revision);
@@ -374,7 +404,18 @@ export function RichComposer({
     window.location.assign(result.href);
   }
   const chosen = doc.items.find((i) => i.id === selected),
-    count = Array.from(bodyText(doc)).length;
+    count = Array.from(bodyText(doc)).length,
+    recipientLabel = describeDraftRecipient(
+      {
+        address: {
+          mode,
+          recipientHintName,
+          contactUserId,
+          recipientPublicId,
+        },
+      },
+      contacts,
+    );
   function stylePart<K extends keyof Appearance>(
     key: K,
     value: Partial<NonNullable<Appearance[K]>>,
@@ -469,6 +510,12 @@ export function RichComposer({
         预览版 ·
         不要放真实私信或个人媒体。寄出后冻结原稿。隐藏段是阅读彩蛋，不是加密；定时文字和附件在服务端按上海时区过滤。正文及物件文字合计最多800字。
       </p>
+      <p className="rich-status">收件人：{recipientLabel}</p>
+      {count > 800 && (
+        <p className="rich-status">
+          已超过 800 字，可以先保存草稿；寄出或生成邀请前仍须减到 800 字以内。
+        </p>
+      )}
       {!mediaAvailable && (
         <p className="rich-status">
           本预览尚未配置独立 LETTER_MEDIA
@@ -1209,7 +1256,16 @@ export function RichComposer({
         </p>
         <label>
           投递方式
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <select
+            value={mode}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value !== "new" && value !== "contact" && value !== "public")
+                return;
+              setMode(value);
+              rememberAddress({ mode: value });
+            }}
+          >
             <option value="new">新朋友 · 邀请认领</option>
             <option value="contact">通信簿</option>
             <option value="public">公开邮寄号（须已通邮）</option>
@@ -1220,8 +1276,15 @@ export function RichComposer({
             通信簿
             <select
               value={contactUserId}
-              onChange={(e) => setContact(e.target.value)}
+              onChange={(e) => {
+                setContact(e.target.value);
+                rememberAddress({ contactUserId: e.target.value });
+              }}
             >
+              {contactUserId &&
+                !contacts.some((c) => c.id === contactUserId) && (
+                  <option value={contactUserId}>已不在通信簿</option>
+                )}
               {contacts.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} · {c.publicId}
@@ -1234,7 +1297,10 @@ export function RichComposer({
             完整公开邮寄号
             <input
               value={recipientPublicId}
-              onChange={(e) => setPublicId(e.target.value)}
+              onChange={(e) => {
+                setPublicId(e.target.value);
+                rememberAddress({ recipientPublicId: e.target.value });
+              }}
             />
           </label>
         ) : (
@@ -1244,7 +1310,11 @@ export function RichComposer({
               <input
                 maxLength={40}
                 value={recipientHintName}
-                onChange={(e) => setRecipient(e.target.value)}
+                aria-label="对方称呼"
+                onChange={(e) => {
+                  setRecipient(e.target.value);
+                  rememberAddress({ recipientHintName: e.target.value });
+                }}
               />
             </label>
             <label>

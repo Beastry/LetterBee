@@ -26,6 +26,9 @@ export async function PUT(request: Request, { params }: Context) {
         (await params).id,
         Number(data.revision),
         data.document,
+        Object.prototype.hasOwnProperty.call(data, "address")
+          ? data.address
+          : undefined,
       ),
       { headers: privateHeaders },
     );

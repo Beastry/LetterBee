@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
+import { describeDraftRecipient } from "@/lib/draft-address";
 import {
   getMailDraft,
   listRelationshipsForUser,
-  loadMailStore,
+  listUnsentDrafts,
 } from "@/lib/mail-store";
 import { mailMediaAvailable } from "@/lib/mail-media-storage";
 import { RichLetterError } from "@/modules/letter-kit/rich/model";
@@ -24,6 +25,11 @@ export default async function WritePage({
   if (!raw) redirect("/login?next=/app/write");
   const user = await ensurePublicId(raw),
     q = await searchParams;
+  const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
+    id: r.contact.id,
+    name: r.contact.name,
+    publicId: r.contact.publicId,
+  }));
   if (q.draft) {
     let draft;
     try {
@@ -33,11 +39,6 @@ export default async function WritePage({
       throw e;
     }
     if (draft.letterId) redirect(`/app/letters/${draft.letterId}`);
-    const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
-      id: r.contact.id,
-      name: r.contact.name,
-      publicId: r.contact.publicId,
-    }));
     return (
       <RichComposer
         draft={draft}
@@ -48,10 +49,7 @@ export default async function WritePage({
       />
     );
   }
-  const store = await loadMailStore(),
-    drafts = Object.values(store.drafts)
-      .filter((d) => d.ownerId === user.id && !d.letterId)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const drafts = await listUnsentDrafts(user.id);
   return (
     <main className="lb-skin rich-workspace">
       <section className="rich-drafts">
@@ -72,7 +70,7 @@ export default async function WritePage({
               >
                 {d.document.title || "无题信"}
               </Link>{" "}
-              ·{" "}
+              · {describeDraftRecipient(d, contacts)} ·{" "}
               {new Date(d.updatedAt).toLocaleString("zh-CN", {
                 timeZone: "Asia/Shanghai",
               })}

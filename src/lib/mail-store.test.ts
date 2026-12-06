@@ -6,6 +6,13 @@ import { claimInvitation, createInvitationWithLetter, getInvitationByToken, list
 let directory: string;
 beforeEach(async () => { directory = await mkdtemp(path.join(tmpdir(), "zqc-mail-test-")); vi.stubEnv("MAIL_DATA_DIR", directory); });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(directory, { recursive: true, force: true }); });
+it("同名再次登录回到同一邮箱，并保留邮局设置", async () => {
+  const first = await registerMailUser({ name: "新草", cityId: "shenzhen", postOfficeId: "shenzhen-central" });
+  const again = await registerMailUser({ name: "新草" });
+  expect(again).toMatchObject({ id: first.id, publicId: first.publicId, cityId: "shenzhen", postOfficeId: "shenzhen-central" });
+  const other = await registerMailUser({ name: "另一人" });
+  expect(other.id).not.toBe(first.id);
+});
 it("口令校验、并发认领、双方通信簿与送达持久化", async () => {
   const a = await registerMailUser({ name: "寄信人" });
   const b = await registerMailUser({ name: "收信人", postOfficeId: "office" });

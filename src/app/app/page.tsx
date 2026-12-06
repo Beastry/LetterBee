@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { listMailboxLetters } from "@/lib/mail-store";
+import { describeDraftRecipient } from "@/lib/draft-address";
+import {
+  listMailboxLetters,
+  listRelationshipsForUser,
+  listUnsentDrafts,
+} from "@/lib/mail-store";
 import { cityOptions } from "@/lib/cities";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { logoutAction } from "../actions";
@@ -24,6 +29,11 @@ export default async function AppHomePage() {
   );
 
   const letters = await listMailboxLetters(user.id);
+  const drafts = await listUnsentDrafts(user.id);
+  const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
+    id: r.contact.id,
+    name: r.contact.name,
+  }));
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-10 text-[#2f241b]">
       <div className="mx-auto max-w-5xl">
@@ -81,6 +91,24 @@ export default async function AppHomePage() {
               查看邮局点位，以及还在路上或已到达的信。
             </p>
           </Link>
+        </section>
+        <section className="mt-8 rounded-3xl bg-[#fffaf0] p-6">
+          <h2 className="text-2xl">未寄出的草稿</h2>
+          <ul>
+            {drafts.map((draft) => (
+              <li key={draft.id} className="border-b border-[#d7c3a4] py-3">
+                <Link href={`/app/write?draft=${draft.id}`}>
+                  {draft.document.title || "无题信"}
+                </Link>{" "}
+                · {describeDraftRecipient(draft, contacts)} ·{" "}
+                {new Date(draft.updatedAt).toLocaleString("zh-CN", {
+                  timeZone: "Asia/Shanghai",
+                })}
+                （上海时区）
+              </li>
+            ))}
+          </ul>
+          {!drafts.length && <p className="mt-3">没有未寄出的草稿。</p>}
         </section>
         <section className="mt-8 rounded-3xl bg-[#fffaf0] p-6">
           <h2 className="text-2xl">我的来往信件</h2>
