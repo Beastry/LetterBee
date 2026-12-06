@@ -71,6 +71,9 @@ export default async function ContactCorrespondencePage({
                 ? "这段通信已归档。往来信件仍留在这里，已经拆阅的信也可以打开。恢复通邮之后，才能再寄新信。"
                 : "只列出你们两人之间已经寄出的信，按寄出时间从新到旧排列。运输中的信只显示状态和预计到达。"}
           </p>
+          <p className="mt-3 text-sm leading-7 text-[#8a6a45]">
+            若你在邮局对某一封信选择「归档这封信」，它会离开这条时间线，对方的时间线不变。打开「已归档信件」仍能阅读。这与通信簿里的关系归档不是同一件事。
+          </p>
           {error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
               {error}

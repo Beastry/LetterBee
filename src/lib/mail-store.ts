@@ -85,6 +85,16 @@ export type MailLetter = {
   openedAt?: string;
 };
 
+/**
+ * Per-user visibility mark for one letter.
+ * Kept off `MailLetter` so archiving cannot change delivery status.
+ */
+export type LetterArchiveMark = {
+  userId: string;
+  letterId: string;
+  archivedAt: string;
+};
+
 function pointForPostOffice(postOfficeId?: string): GeoPoint | undefined {
   const office = findPostOffice(postOfficeId);
   return office
@@ -154,12 +164,126 @@ export function refreshArrivedLetters(now: Date = new Date()) {
   });
 }
 
+type MailboxArchiveScope = "default" | "archived" | "including-archived";
+
+function letterArchiveMarks(store: Store): LetterArchiveMark[] {
+  if (!Array.isArray(store.letterArchives)) store.letterArchives = [];
+  return store.letterArchives;
+}
+
+function isLetterArchivedForUser(
+  store: Store,
+  userId: string,
+  letterId: string,
+): boolean {
+  return letterArchiveMarks(store).some(
+    (mark) => mark.userId === userId && mark.letterId === letterId,
+  );
+}
+
+function mailboxLetters(
+  store: Store,
+  userId: string,
+  now: Date,
+  scope: MailboxArchiveScope,
+) {
+  promoteArrivedLetters(store, now);
+  return store.letters
+    .filter((letter) => {
+      if (!isVisibleInMailbox(letter, userId)) return false;
+      const archived = isLetterArchivedForUser(store, userId, letter.id);
+      if (scope === "archived") return archived;
+      if (scope === "default") return !archived;
+      return true;
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/**
+ * Letters in this user's default mailbox.
+ * A per-user archive mark hides the letter here and from the correspondence
+ * timeline. It does not hide the letter from the other person.
+ */
 export function listMailboxLetters(userId: string, now: Date = new Date()) {
+  return update((store) => mailboxLetters(store, userId, now, "default"));
+}
+
+/** Letters this user has archived. Same visibility rules, opposite mark. */
+export function listArchivedMailboxLetters(
+  userId: string,
+  now: Date = new Date(),
+) {
+  return update((store) => mailboxLetters(store, userId, now, "archived"));
+}
+
+/**
+ * Default-list letters plus ones this user archived.
+ * The postal map uses this so archive stays a list-visibility flag.
+ */
+export function listMailboxLettersIncludingArchived(
+  userId: string,
+  now: Date = new Date(),
+) {
+  return update((store) =>
+    mailboxLetters(store, userId, now, "including-archived"),
+  );
+}
+
+export async function isMailLetterArchivedForUser(
+  userId: string,
+  letterId: string,
+) {
+  const store = await loadMailStore();
+  return isLetterArchivedForUser(store, userId, letterId);
+}
+
+export class LetterArchiveError extends Error {}
+
+/**
+ * Hide one letter from this user's default mailbox list.
+ *
+ * Any letter currently in that list may be archived, including IN_TRANSIT,
+ * DELIVERED, OPENED, POSTED, and a sender's PENDING_INVITE. The mark is
+ * stored apart from the letter. This write does not promote arrival or
+ * change status, the relationship, or the other person's mailbox.
+ */
+export function archiveMailLetterForUser(
+  userId: string,
+  letterId: string,
+  now: Date = new Date(),
+) {
   return update((store) => {
-    promoteArrivedLetters(store, now);
-    return store.letters
-      .filter((letter) => isVisibleInMailbox(letter, userId))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const letter = store.letters.find((item) => item.id === letterId);
+    if (letter && isLetterArchivedForUser(store, userId, letterId)) {
+      throw new LetterArchiveError("这封信已经归档。");
+    }
+    if (!letter || !isVisibleInMailbox(letter, userId)) {
+      throw new LetterArchiveError("这封信不在你的来往列表里。");
+    }
+    letterArchiveMarks(store).push({
+      userId,
+      letterId,
+      archivedAt: now.toISOString(),
+    });
+    return letterId;
+  });
+}
+
+/** Put one archived letter back on this user's default mailbox list. */
+export function restoreMailLetterForUser(userId: string, letterId: string) {
+  return update((store) => {
+    const marks = letterArchiveMarks(store);
+    const index = marks.findIndex(
+      (mark) => mark.userId === userId && mark.letterId === letterId,
+    );
+    if (index === -1) {
+      throw new LetterArchiveError("这封信不在你的已归档信件里。");
+    }
+    if (!store.letters.some((letter) => letter.id === letterId)) {
+      throw new LetterArchiveError("没有找到这封信。");
+    }
+    marks.splice(index, 1);
+    return letterId;
   });
 }
 
@@ -207,6 +331,7 @@ type Store = {
   invitations: Invitation[];
   letters: MailLetter[];
   relationships: RelationshipRecord[];
+  letterArchives: LetterArchiveMark[];
 };
 const emptyStore = (): Store => ({
   drafts: {},
@@ -215,11 +340,15 @@ const emptyStore = (): Store => ({
   invitations: [],
   letters: [],
   relationships: [],
+  letterArchives: [],
 });
 // Local atomic file snapshot; KV snapshot is eventually consistent (preview only).
 export async function loadMailStore(): Promise<Store> {
   const raw = await (await mailSnapshotStorage()).read();
-  return raw === null ? emptyStore() : { ...emptyStore(), ...JSON.parse(raw) };
+  if (raw === null) return emptyStore();
+  const store: Store = { ...emptyStore(), ...JSON.parse(raw) };
+  if (!Array.isArray(store.letterArchives)) store.letterArchives = [];
+  return store;
 }
 let queue: Promise<unknown> = Promise.resolve();
 function update<T>(fn: (store: Store) => T | Promise<T>): Promise<T> {
@@ -877,7 +1006,10 @@ export type ReadableMailLetter = {
   inTransit: boolean;
 };
 
-/** Same authorization/filtering boundary used by the actual received/sent page. */
+/**
+ * Same authorization/filtering boundary used by the actual received/sent page.
+ * A per-user archive mark does not block reading. Archived letters stay openable.
+ */
 export async function getReadableMailLetter(
   userId: string,
   id: string,

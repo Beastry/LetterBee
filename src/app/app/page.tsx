@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { describeDraftRecipient } from "@/lib/draft-address";
 import {
+  listArchivedMailboxLetters,
   listMailboxLetters,
   listRelationshipsForUser,
   listUnsentDrafts,
@@ -9,9 +10,15 @@ import {
 import { cityOptions } from "@/lib/cities";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { logoutAction } from "../actions";
+import { LetterVisibilityForm } from "./letters/letter-visibility-form";
+import { mailboxLetterLabel, mailboxLetterWhen } from "./letters/mailbox-label";
 
-export default async function AppHomePage() {
-  const rawUser = await getCurrentUser();
+export default async function AppHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const [rawUser, params] = await Promise.all([getCurrentUser(), searchParams]);
 
   if (!rawUser) {
     redirect("/login");
@@ -28,8 +35,11 @@ export default async function AppHomePage() {
     (item) => item.id === user.postOfficeId,
   );
 
-  const letters = await listMailboxLetters(user.id);
-  const drafts = await listUnsentDrafts(user.id);
+  const [letters, archivedLetters, drafts] = await Promise.all([
+    listMailboxLetters(user.id),
+    listArchivedMailboxLetters(user.id),
+    listUnsentDrafts(user.id),
+  ]);
   const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
     id: r.contact.id,
     name: r.contact.name,
@@ -111,32 +121,43 @@ export default async function AppHomePage() {
           {!drafts.length && <p className="mt-3">没有未寄出的草稿。</p>}
         </section>
         <section className="mt-8 rounded-3xl bg-[#fffaf0] p-6">
-          <h2 className="text-2xl">我的来往信件</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="text-2xl">我的来往信件</h2>
+            <Link
+              href="/app/letters/archived"
+              className="underline"
+              data-testid="archived-letters-link"
+            >
+              已归档信件{archivedLetters.length ? `（${archivedLetters.length}）` : ""}
+            </Link>
+          </div>
+          <p className="mt-3 text-sm leading-7 text-[#6f5a43]">
+            「归档这封信」只从你自己的列表收起这一封，对方仍看得到。这不是通信簿里的关系归档。
+          </p>
+          {params.error ? (
+            <p className="mt-3 text-sm text-[#9f3f2f]" role="alert">
+              {params.error}
+            </p>
+          ) : null}
           <ul>
             {letters.map((l) => (
-              <li key={l.id} className="py-3 border-b border-[#d7c3a4]">
+              <li
+                key={l.id}
+                className="border-b border-[#d7c3a4] py-3"
+                data-testid="mailbox-letter"
+                data-letter-id={l.id}
+                data-status={l.status}
+              >
                 <Link href={`/app/letters/${l.id}`}>
-                  {l.senderId === user.id
-                    ? l.status === "IN_TRANSIT"
-                      ? "寄出 · 运输中"
-                      : l.status === "PENDING_INVITE"
-                        ? "寄出 · 待认领"
-                        : "寄出"
-                    : l.status === "IN_TRANSIT"
-                      ? "信在路上"
-                      : l.status === "OPENED"
-                        ? "收到 · 已拆阅"
-                        : "收到 · 待拆阅"}{" "}
-                  · {l.document?.title || "一封信"}
+                  {mailboxLetterLabel(l, user.id)} · {l.document?.title || "一封信"}
                 </Link>{" "}
-                ·{" "}
-                {l.status === "IN_TRANSIT" && l.deliveredAt
-                  ? `预计 ${new Date(l.deliveredAt).toLocaleString("zh-CN", {
-                      timeZone: "Asia/Shanghai",
-                    })} 到达（上海时区）`
-                  : `${new Date(l.createdAt).toLocaleString("zh-CN", {
-                      timeZone: "Asia/Shanghai",
-                    })}（上海时区）`}
+                · {mailboxLetterWhen(l)} ·{" "}
+                <LetterVisibilityForm
+                  letterId={l.id}
+                  archived={false}
+                  next="/app"
+                  success="/app"
+                />
               </li>
             ))}
           </ul>

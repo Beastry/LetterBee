@@ -5,10 +5,12 @@ export function InTransitLetter({
   senderName,
   eta,
   route,
+  actions,
 }: {
   senderName: string;
   eta: string;
   route?: ReactNode;
+  actions?: ReactNode;
 }) {
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
@@ -23,6 +25,7 @@ export function InTransitLetter({
           {eta}
         </p>
         {route}
+        {actions ? <div className="mt-6">{actions}</div> : null}
         <Link className="mt-8 block underline" href="/app">
           返回邮局 →
         </Link>
