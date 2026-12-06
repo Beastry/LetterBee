@@ -6,6 +6,14 @@ export function normalizePair(userAId: string, userBId: string) {
   return { userAId: a, userBId: b };
 }
 export function canSendLetter(status: RelationshipStatus) { return status === "CONNECTED"; }
+export function canArchive(status: RelationshipStatus) { return status === "CONNECTED"; }
+export function canRestore(status: RelationshipStatus) { return status === "ARCHIVED"; }
+/** Reason a letter cannot be sent. Call only when `canSendLetter` is false. */
+export function sendLetterDeniedReason(status?: RelationshipStatus) {
+  if (status === "BLOCKED") return "你们之间已设置拒收，暂时不能寄信。";
+  if (status === "ARCHIVED") return "这位联系人已归档，恢复通邮后才能再寄信。";
+  return "你们尚未建立通信关系，请先通过邀请信认领通邮。";
+}
 export function createConnectedRelationship(userAId: string, userBId: string, invitationId: string, now = new Date()) {
   return {
     id: randomUUID(), ...normalizePair(userAId, userBId), status: "CONNECTED" as RelationshipStatus,

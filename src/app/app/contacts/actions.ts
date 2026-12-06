@@ -1,0 +1,55 @@
+"use server";
+
+import { appRedirect as redirect } from "@/lib/app-redirect";
+import {
+  archiveRelationshipForUser,
+  RelationshipArchiveError,
+  restoreRelationshipForUser,
+} from "@/lib/mail-store";
+import { safeContactsReturnPath } from "@/lib/navigation";
+import { ensurePublicId, getCurrentUser } from "@/lib/session";
+
+function withError(path: string, message: string) {
+  const join = path.includes("?") ? "&" : "?";
+  return `${path}${join}error=${encodeURIComponent(message)}`;
+}
+
+async function requireUser(returnPath: string) {
+  const rawUser = await getCurrentUser();
+  if (!rawUser) {
+    return redirect(`/login?next=${encodeURIComponent(returnPath)}`);
+  }
+  return ensurePublicId(rawUser);
+}
+
+export async function archiveContactAction(form: FormData) {
+  const contactId = String(form.get("contactId") ?? "").trim();
+  const next = safeContactsReturnPath(String(form.get("next") ?? ""));
+  const user = await requireUser(next);
+  if (!contactId) {
+    return redirect(withError(next, "请选择要归档的联系人。"));
+  }
+  try {
+    await archiveRelationshipForUser(user.id, contactId);
+  } catch (error) {
+    if (!(error instanceof RelationshipArchiveError)) throw error;
+    return redirect(withError(next, error.message));
+  }
+  return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts/archived"));
+}
+
+export async function restoreContactAction(form: FormData) {
+  const contactId = String(form.get("contactId") ?? "").trim();
+  const next = safeContactsReturnPath(String(form.get("next") ?? ""), "/app/contacts/archived");
+  const user = await requireUser(next);
+  if (!contactId) {
+    return redirect(withError(next, "请选择要恢复的联系人。"));
+  }
+  try {
+    await restoreRelationshipForUser(user.id, contactId);
+  } catch (error) {
+    if (!(error instanceof RelationshipArchiveError)) throw error;
+    return redirect(withError(next, error.message));
+  }
+  return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts"));
+}
