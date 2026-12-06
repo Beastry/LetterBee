@@ -11,7 +11,7 @@ pnpm install
 pnpm dev
 ```
 
-样例信在 `/letters/sample`，本地口令见[信笺模块说明](docs/letter-kit.md)。编辑在登录后的 `/app/write`。
+样例信在 `/letters/sample`，本地口令见[信笺模块说明](docs/letter-kit.md)。编辑在登录后的 `/app/write`。登录后的邮局可以把单封来往信归档到「已归档信件」，只影响自己的列表，与通信簿里的关系归档不同。
 
 ```bash
 pnpm test

@@ -6,8 +6,13 @@ import { formatISODate } from "@/modules/letter-kit/today";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
-import { getReadableMailLetter, markMailLetterOpened } from "@/lib/mail-store";
+import {
+  getReadableMailLetter,
+  isMailLetterArchivedForUser,
+  markMailLetterOpened,
+} from "@/lib/mail-store";
 import { InTransitLetter } from "./in-transit";
+import { LetterVisibilityBar } from "../letter-visibility-form";
 import { MailRoute } from "./mail-route";
 import { PlainLetterOpening } from "./opening";
 import { arrivedReading, letterKitOpenProps } from "./reading";
@@ -18,10 +23,12 @@ function shanghaiTime(value: string) {
 
 export default async function MailLetterPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const rawUser = await getCurrentUser();
   if (!rawUser)
     redirect(`/login?next=${encodeURIComponent(`/app/letters/${id}`)}`);
@@ -30,6 +37,15 @@ export default async function MailLetterPage({
   const record = await getReadableMailLetter(user.id, id, today);
   if (!record) notFound();
   const { letter, sender, inTransit } = record;
+  const archived = await isMailLetterArchivedForUser(user.id, id);
+  const visibility = (
+    <LetterVisibilityBar
+      letterId={id}
+      archived={archived}
+      error={query.error}
+      embedded={inTransit || !letter.document}
+    />
+  );
 
   if (inTransit) {
     return (
@@ -41,6 +57,7 @@ export default async function MailLetterPage({
             : "正在计算"
         }
         route={<MailRoute className="mt-6" letter={letter} />}
+        actions={visibility}
       />
     );
   }
@@ -67,7 +84,12 @@ export default async function MailLetterPage({
   if (letter.document)
     return (
       <main className="lb-skin rich-reader-shell">
-        <div className="relative z-40 mx-auto max-w-2xl px-4 pt-4">
+        <div className="relative z-40 mx-auto max-w-2xl space-y-4 px-4 pt-4">
+          <LetterVisibilityBar
+            letterId={id}
+            archived={archived}
+            error={query.error}
+          />
           <MailRoute letter={letter} />
         </div>
         <nav className="dock glass">
@@ -101,7 +123,8 @@ export default async function MailLetterPage({
     >
       <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
         <section className="mx-auto max-w-2xl rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          {visibility}
+          <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-sm text-[#8a6a45]">
                 {heading} · 来自 {sender.name}

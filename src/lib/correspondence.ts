@@ -35,6 +35,8 @@ export type CorrespondenceEntry = {
  * Bodies are not copied onto the result.
  *
  * Visibility and arrival promotion come from `listMailboxLetters`.
+ * A letter this user archived is omitted. The other person's timeline
+ * still includes it, and the letter page can still open it.
  */
 export function correspondenceTimeline(
   letters: readonly MailLetter[],
