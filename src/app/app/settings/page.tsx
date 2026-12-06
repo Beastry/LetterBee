@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cityOptions } from "@/lib/cities";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { saveProfileAction } from "../../actions";
+import { ProfileLocationFields } from "./profile-location-fields";
 import { PublicIdCard } from "./public-id-card";
 
 export default async function SettingsPage({
@@ -41,40 +42,10 @@ export default async function SettingsPage({
           <PublicIdCard publicId={user.publicId} />
 
           <form action={saveProfileAction} className="mt-8 space-y-6">
-            <label className="block">
-              <span className="text-sm font-medium text-[#5d4329]">常驻城市</span>
-              <select
-                name="cityId"
-                defaultValue={selectedCity.id}
-                className="mt-2 w-full rounded-2xl border border-[#d7c3a4] bg-white/80 px-4 py-3 outline-none transition focus:border-[#8a6a45]"
-              >
-                {cityOptions.map((city) => (
-                  <option key={city.id} value={city.id}>
-                    {city.country} · {city.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block">
-              <span className="text-sm font-medium text-[#5d4329]">默认邮政局</span>
-              <select
-                name="postOfficeId"
-                defaultValue={selectedPostOffice.id}
-                className="mt-2 w-full rounded-2xl border border-[#d7c3a4] bg-white/80 px-4 py-3 outline-none transition focus:border-[#8a6a45]"
-              >
-                {cityOptions.flatMap((city) =>
-                  city.postOffices.map((postOffice) => (
-                    <option key={postOffice.id} value={postOffice.id}>
-                      {city.name} · {postOffice.name}
-                    </option>
-                  )),
-                )}
-              </select>
-              <p className="mt-2 text-sm text-[#8a6a45]">
-                现在先列出全部邮局；后续会做成选择城市后联动过滤。
-              </p>
-            </label>
+            <ProfileLocationFields
+              initialCityId={selectedCity.id}
+              initialPostOfficeId={selectedPostOffice.id}
+            />
 
             {params.error ? <p className="text-sm text-[#9f3f2f]">{params.error}</p> : null}
 
