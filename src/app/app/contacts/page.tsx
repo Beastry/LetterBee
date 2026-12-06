@@ -22,7 +22,10 @@ export default async function ContactsPage() {
                 <li key={id} className="rounded-xl border border-[#d7c3a4] p-4">
                   <p>{contact.name}</p>
                   <p className="mt-2 select-all font-mono">公开邮寄号：{contact.publicId}</p>
-                  <Link className="mt-3 inline-block underline" href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}>写信 →</Link>
+                  <p className="mt-3 flex gap-4">
+                    <Link className="underline" href={`/app/contacts/${contact.id}`}>往来书信</Link>
+                    <Link className="underline" href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}>写信 →</Link>
+                  </p>
                 </li>
               ))}
             </ul>
