@@ -6,7 +6,9 @@ import {
   blockRelationshipForUser,
   RelationshipArchiveError,
   RelationshipBlockError,
+  RelationshipUnblockError,
   restoreRelationshipForUser,
+  unblockRelationshipForUser,
 } from "@/lib/mail-store";
 import { safeContactsReturnPath } from "@/lib/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
@@ -70,4 +72,20 @@ export async function blockContactAction(form: FormData) {
     return redirect(withError(next, error.message));
   }
   return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts/blocked"));
+}
+
+export async function unblockContactAction(form: FormData) {
+  const contactId = String(form.get("contactId") ?? "").trim();
+  const next = safeContactsReturnPath(String(form.get("next") ?? ""), "/app/contacts/blocked");
+  const user = await requireUser(next);
+  if (!contactId) {
+    return redirect(withError(next, "请选择要解除屏蔽的联系人。"));
+  }
+  try {
+    await unblockRelationshipForUser(user.id, contactId);
+  } catch (error) {
+    if (!(error instanceof RelationshipUnblockError)) throw error;
+    return redirect(withError(next, error.message));
+  }
+  return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts"));
 }

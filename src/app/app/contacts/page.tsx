@@ -30,7 +30,7 @@ export default async function ContactsPage({
           <h1 className="text-3xl font-semibold">通信簿</h1>
           <p className="mt-4">每一次认领，都是一段通信的开始。</p>
           <p className="mt-3 leading-7 text-[#6f5a43]">
-            归档会把这段通信从双方的通信簿收起，新信暂时不能寄出。已经往来的信仍留在信匣里，也可以从已归档里恢复通邮。屏蔽会把这段通信从双方的通信簿和已归档里收起，之后都不能再寄新信。已经往来的信仍可打开。这里不提供解除屏蔽。
+            归档会把这段通信从双方的通信簿收起，新信暂时不能寄出。已经往来的信仍留在信匣里，也可以从已归档里恢复通邮。屏蔽会把这段通信从双方的通信簿和已归档里收起，之后都不能再寄新信。已经往来的信仍可打开。曾经通邮后被屏蔽的人，可以在已屏蔽里解除屏蔽。
           </p>
           {params.error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
@@ -93,7 +93,7 @@ export default async function ContactsPage({
                 : archived.length
                   ? "正在通邮的人已经收进已归档。恢复通邮后，会重新出现在这里。"
                   : blocked.length
-                    ? "正在通邮的人已经收进已屏蔽。已屏蔽的通信不能从这里恢复。"
+                    ? "正在通邮的人已经收进已屏蔽。曾经通邮后被屏蔽的，可以到已屏蔽里解除。"
                     : "还没有通邮的人。先给一个新的人写封信吧。"}
             </p>
           )}

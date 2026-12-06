@@ -77,6 +77,7 @@ it("屏蔽共享关系后双方默认通信簿和已归档都不再列出，旧�
   expect(pair[0]).toMatchObject({
     id: before?.id,
     status: "BLOCKED",
+    blockSource: "address_book",
     createdFromInvitationId: invite.id,
     createdAt: before?.createdAt,
     updatedAt: blockedAt.toISOString(),
@@ -136,7 +137,10 @@ it("屏蔽共享关系后双方默认通信簿和已归档都不再列出，旧�
     expiresInDays: 7,
   });
   expect(await claimInvitation(again.token, b, "", "accept")).toMatchObject({ ok: false, reason: "blocked" });
-  expect((await loadMailStore()).relationships.find((row) => row.id === before?.id)?.status).toBe("BLOCKED");
+  expect((await loadMailStore()).relationships.find((row) => row.id === before?.id)).toMatchObject({
+    status: "BLOCKED",
+    blockSource: "address_book",
+  });
   expect((await loadMailStore()).letters.find((letter) => letter.id === invite.letterId)?.content).toBe("旧信仍在");
 });
 
@@ -152,7 +156,7 @@ it("已归档的联系人可以改成屏蔽，之后不能再当归档恢复", a
   await blockRelationshipForUser(b.id, a.id, blockedAt);
 
   const pair = (await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === invite.id);
-  expect(pair).toMatchObject({ status: "BLOCKED", updatedAt: blockedAt.toISOString() });
+  expect(pair).toMatchObject({ status: "BLOCKED", blockSource: "address_book", updatedAt: blockedAt.toISOString() });
   expect(await listRelationshipsForUser(a.id)).toEqual([]);
   expect(await listArchivedRelationshipsForUser(a.id)).toEqual([]);
   expect(await listArchivedRelationshipsForUser(b.id)).toEqual([]);
@@ -193,7 +197,14 @@ it("邀请拒收产生的屏蔽联系人仍出现在已屏蔽列表，且不能�
     expiresInDays: 7,
   });
   expect(await claimInvitation(later.token, b, "", "accept")).toMatchObject({ ok: false, reason: "blocked" });
-  expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === refused.id)?.status).toBe("BLOCKED");
+  expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === refused.id)).toMatchObject({
+    status: "BLOCKED",
+    blockSource: "invitation_refusal",
+  });
+  expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === connected.id)).toMatchObject({
+    status: "BLOCKED",
+    blockSource: "address_book",
+  });
   expect((await loadMailStore()).letters.find((letter) => letter.id === connected.letterId)?.content).toBe("仍在通邮");
   expect((await loadMailStore()).relationships).toHaveLength(2);
 });

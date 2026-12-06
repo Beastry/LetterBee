@@ -3,7 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { listCorrespondenceWith } from "@/lib/correspondence";
 import { getAddressBookRelationship } from "@/lib/mail-store";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
-import { archiveContactAction, blockContactAction, restoreContactAction } from "../actions";
+import {
+  ADDRESS_BOOK_BLOCK_SOURCE,
+  INVITATION_REFUSAL_BLOCK_SOURCE,
+} from "@/lib/relationship";
+import { archiveContactAction, blockContactAction, restoreContactAction, unblockContactAction } from "../actions";
 
 const statusLabel = {
   POSTED: "已寄出",
@@ -130,9 +134,29 @@ export default async function ContactCorrespondencePage({
           )}
           <div className="mt-8 border-t border-[#d7c3a4] pt-6">
             {blocked ? (
-              <p className="leading-7 text-[#6f5a43]" data-testid="blocked-notice">
-                双方都不能再寄新信。已经拆阅的信仍可打开。这里不提供解除屏蔽。
-              </p>
+              <form action={unblockContactAction}>
+                <p
+                  className="leading-7 text-[#6f5a43]"
+                  data-testid="blocked-notice"
+                  data-block-source={relationship.blockSource ?? "unproven"}
+                >
+                  {relationship.blockSource === INVITATION_REFUSAL_BLOCK_SOURCE
+                    ? "这是邀请认领时的拒收，双方都不能再寄新信。已经拆阅的信仍可打开。这段关系不能解除屏蔽。"
+                    : relationship.blockSource === ADDRESS_BOOK_BLOCK_SOURCE
+                      ? "这段通信是在通信簿里屏蔽的。解除屏蔽后，双方重新通邮，也可以再寄信。即使屏蔽前曾经归档，也会回到通邮，而不是回到已归档。已经拆阅的信仍可打开。"
+                      : "这段屏蔽没有留下曾经通邮的记录，不能解除屏蔽。已经拆阅的信仍可打开。"}
+                </p>
+                <input type="hidden" name="contactId" value={contact.id} />
+                <input type="hidden" name="next" value={here} />
+                <input type="hidden" name="success" value={here} />
+                <button
+                  type="submit"
+                  className="mt-4 rounded-full bg-[#6f432a] px-5 py-2 text-sm font-medium text-[#fff8ec]"
+                  data-testid="unblock-contact"
+                >
+                  解除屏蔽
+                </button>
+              </form>
             ) : archived ? (
               <>
                 <form action={restoreContactAction}>
@@ -152,7 +176,7 @@ export default async function ContactCorrespondencePage({
                 </form>
                 <form action={blockContactAction} className="mt-6">
                   <p className="leading-7 text-[#6f5a43]">
-                    屏蔽不是恢复，也不是继续归档。屏蔽后会离开已归档，双方都不能再寄新信，也不能从这里恢复通邮。已经往来的信仍可打开。
+                    屏蔽不是恢复，也不是继续归档。屏蔽后会离开已归档，双方都不能再寄新信。已经往来的信仍可打开。解除屏蔽后会回到通邮，而不是回到已归档。
                   </p>
                   <input type="hidden" name="contactId" value={contact.id} />
                   <input type="hidden" name="next" value={here} />
@@ -185,7 +209,7 @@ export default async function ContactCorrespondencePage({
                 </form>
                 <form action={blockContactAction} className="mt-6">
                   <p className="leading-7 text-[#6f5a43]">
-                    屏蔽后，双方都会从通信簿和已归档里消失，都不能再寄新信。已经往来的信仍可打开。这里不能解除屏蔽。
+                    屏蔽后，双方都会从通信簿和已归档里消失，都不能再寄新信。已经往来的信仍可打开。之后可以在已屏蔽里解除屏蔽，双方会重新通邮。
                   </p>
                   <input type="hidden" name="contactId" value={contact.id} />
                   <input type="hidden" name="next" value={here} />

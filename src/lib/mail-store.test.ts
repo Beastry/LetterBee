@@ -34,6 +34,7 @@ it("拒收不交付信件，后续邀请无法越过屏蔽", async () => {
   expect((await claimInvitation(first.token, a, "", "accept")).ok).toBe(false);
   expect((await claimInvitation(first.token, b, "", "block")).ok).toBe(true);
   expect((await loadMailStore()).letters[0].recipientId).toBeUndefined();
+  expect((await loadMailStore()).relationships[0]).toMatchObject({ status: "BLOCKED", blockSource: "invitation_refusal" });
   expect(await listRelationshipsForUser(a.id)).toEqual([]);
   const second = await createInvitationWithLetter(a, input);
   expect(await claimInvitation(second.token, b, "", "accept")).toMatchObject({ ok: false, reason: "blocked" });

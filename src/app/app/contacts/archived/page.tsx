@@ -21,7 +21,7 @@ export default async function ArchivedContactsPage({
         <section className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
           <h1 className="text-3xl font-semibold">已归档</h1>
           <p className="mt-4 leading-7 text-[#6f5a43]">
-            这些通信暂时收起。往来信件还在，恢复通邮后会重新出现在通信簿里，也可以再写信。屏蔽不是归档：屏蔽后会离开这里，双方都不能再寄新信，也不能从这里恢复通邮。
+            这些通信暂时收起。往来信件还在，恢复通邮后会重新出现在通信簿里，也可以再写信。屏蔽不是归档：屏蔽后会离开这里，双方都不能再寄新信。这里的「恢复通邮」不能用来解除屏蔽；解除后会回到通邮，而不是回到已归档。
           </p>
           {params.error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">

@@ -27,12 +27,17 @@ import {
   type InviteState,
 } from "./invite";
 import {
+  ADDRESS_BOOK_BLOCK_SOURCE,
   canArchive,
   canBlock,
   canRestore,
   canSendLetter,
+  canUnblock,
   createConnectedRelationship,
+  INVITATION_REFUSAL_BLOCK_SOURCE,
   sendLetterDeniedReason,
+  unblockDeniedReason,
+  type RelationshipRecord,
   type RelationshipStatus,
 } from "./relationship";
 import { findPostOffice } from "./cities";
@@ -201,7 +206,7 @@ type Store = {
   users: Record<string, MailUser>;
   invitations: Invitation[];
   letters: MailLetter[];
-  relationships: ReturnType<typeof createConnectedRelationship>[];
+  relationships: RelationshipRecord[];
 };
 const emptyStore = (): Store => ({
   drafts: {},
@@ -362,12 +367,14 @@ export function claimInvitation(
     invitation.claimedByUserId = user.id;
     invitation.claimedAt = now.toISOString();
     relationship.status = choice === "block" ? "BLOCKED" : "CONNECTED";
-    if (existing)
-      Object.assign(existing, {
-        status: relationship.status,
-        updatedAt: now.toISOString(),
-      });
-    else store.relationships.push(relationship);
+    // Refusal always records invitation_refusal, including when that replaces an older address_book marker.
+    // Accept still cannot turn an existing BLOCKED row into CONNECTED.
+    if (choice === "block") relationship.blockSource = INVITATION_REFUSAL_BLOCK_SOURCE;
+    if (existing) {
+      existing.status = relationship.status;
+      existing.updatedAt = now.toISOString();
+      if (choice === "block") existing.blockSource = INVITATION_REFUSAL_BLOCK_SOURCE;
+    } else store.relationships.push(relationship);
     if (choice === "accept") {
       const letter = store.letters.find((l) => l.id === invitation.letterId)!;
       letter.recipientId = user.id;
@@ -554,8 +561,9 @@ export class RelationshipBlockError extends Error {}
  * One normalized relationship row is shared by both people.
  * Blocking changes that single status for both address books.
  * Connected and archived contacts can be blocked. An archived row becomes
- * BLOCKED rather than staying archived. Invite-refused BLOCKED rows are left
- * as they are. Letters and the relationship row are not deleted.
+ * BLOCKED rather than staying archived, and is marked `address_book`.
+ * Invite-refused BLOCKED rows are left as they are. Letters and the
+ * relationship row are not deleted.
  */
 export function blockRelationshipForUser(
   userId: string,
@@ -578,6 +586,42 @@ export function blockRelationshipForUser(
       throw new RelationshipBlockError("只有正在通邮或已归档的联系人可以屏蔽。");
     }
     relationship.status = "BLOCKED";
+    relationship.blockSource = ADDRESS_BOOK_BLOCK_SOURCE;
+    relationship.updatedAt = now.toISOString();
+    return { ...relationship };
+  });
+}
+
+export class RelationshipUnblockError extends Error {}
+
+/**
+ * One normalized relationship row is shared by both people.
+ * Unblock is allowed only when `blockSource` is `address_book` (a prior
+ * connection, including archive-then-block). The row becomes CONNECTED,
+ * not ARCHIVED. Invitation-refusal rows and legacy BLOCKED rows with no
+ * marker stay BLOCKED. Letters and the relationship row are not deleted.
+ */
+export function unblockRelationshipForUser(
+  userId: string,
+  contactUserId: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    const relationship = findParticipantRelationship(
+      store,
+      userId,
+      contactUserId,
+    );
+    if (!relationship) {
+      throw new RelationshipUnblockError("没有找到这段通信关系。");
+    }
+    if (!canUnblock(relationship.status, relationship.blockSource)) {
+      throw new RelationshipUnblockError(
+        unblockDeniedReason(relationship.status, relationship.blockSource),
+      );
+    }
+    relationship.status = "CONNECTED";
+    delete relationship.blockSource;
     relationship.updatedAt = now.toISOString();
     return { ...relationship };
   });
