@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/profile";
 import { loginAction } from "../actions";
 
 export default async function LoginPage({
@@ -28,7 +29,7 @@ export default async function LoginPage({
               <input
                 name="name"
                 required
-                maxLength={24}
+                maxLength={DISPLAY_NAME_MAX_LENGTH}
                 placeholder="例如：新草"
                 className="mt-2 w-full rounded-2xl border border-[#d7c3a4] bg-white/80 px-4 py-3 outline-none transition focus:border-[#8a6a45]"
               />

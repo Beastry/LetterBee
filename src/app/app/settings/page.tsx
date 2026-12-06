@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cityOptions } from "@/lib/cities";
+import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/profile";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { saveProfileAction } from "../../actions";
 import { ProfileLocationFields } from "./profile-location-fields";
@@ -34,7 +35,7 @@ export default async function SettingsPage({
         </Link>
         <div className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8 shadow-xl shadow-[#8a6a45]/10">
           <p className="mb-3 text-sm tracking-[0.3em] text-[#8a6a45]">我的邮局</p>
-          <h1 className="text-3xl font-semibold">设置默认收信位置</h1>
+          <h1 className="text-3xl font-semibold">设置昵称和默认收信位置</h1>
           <p className="mt-4 leading-7 text-[#6f5a43]">
             第一版只精确到城市和邮政局，不记录真实门牌地址。后续寄给你的信会默认送到这里。
           </p>
@@ -42,6 +43,19 @@ export default async function SettingsPage({
           <PublicIdCard publicId={user.publicId} />
 
           <form action={saveProfileAction} className="mt-8 space-y-6">
+            <label className="block">
+              <span className="text-sm font-medium text-[#5d4329]">昵称</span>
+              <input
+                name="name"
+                required
+                maxLength={DISPLAY_NAME_MAX_LENGTH}
+                defaultValue={user.name}
+                placeholder="例如：新草"
+                autoComplete="nickname"
+                className="mt-2 w-full rounded-2xl border border-[#d7c3a4] bg-white/80 px-4 py-3 outline-none transition focus:border-[#8a6a45]"
+              />
+            </label>
+
             <ProfileLocationFields
               initialCityId={selectedCity.id}
               initialPostOfficeId={selectedPostOffice.id}

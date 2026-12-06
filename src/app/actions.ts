@@ -3,7 +3,7 @@
 import { appRedirect as redirect } from "@/lib/app-redirect";
 import { safeNextPath } from "@/lib/navigation";
 import { cityOptions } from "@/lib/cities";
-import { validateProfileSelection } from "@/lib/profile";
+import { validateDisplayName, validateProfileSelection } from "@/lib/profile";
 import {
   clearCurrentUser,
   ensurePublicId,
@@ -12,14 +12,14 @@ import {
 } from "@/lib/session";
 
 export async function loginAction(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
-
   const next = safeNextPath(String(formData.get("next") ?? ""));
-  if (!name || name.length > 24) {
+  const nameResult = validateDisplayName(String(formData.get("name") ?? ""));
+
+  if (!nameResult.ok) {
     return redirect(`/login?error=missing-name&next=${encodeURIComponent(next)}`);
   }
   const existing = await getCurrentUser();
-  await setCurrentUser({ ...(existing ?? {}), name });
+  await setCurrentUser({ ...(existing ?? {}), name: nameResult.name });
   return redirect(next);
 }
 
@@ -28,6 +28,12 @@ export async function saveProfileAction(formData: FormData) {
 
   if (!currentUser) {
     return redirect("/login");
+  }
+
+  const nameResult = validateDisplayName(String(formData.get("name") ?? ""));
+
+  if (!nameResult.ok) {
+    return redirect(`/app/settings?error=${encodeURIComponent(nameResult.error)}`);
   }
 
   const cityId = String(formData.get("cityId") ?? "");
@@ -45,6 +51,7 @@ export async function saveProfileAction(formData: FormData) {
   const userWithId = await ensurePublicId(currentUser);
   await setCurrentUser({
     ...userWithId,
+    name: nameResult.name,
     cityId,
     postOfficeId,
   });
