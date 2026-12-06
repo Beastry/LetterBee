@@ -33,10 +33,13 @@ import {
   canRestore,
   canSendLetter,
   canUnblock,
+  contactDisplayName,
   createConnectedRelationship,
   INVITATION_REFUSAL_BLOCK_SOURCE,
   sendLetterDeniedReason,
   unblockDeniedReason,
+  validateContactNote,
+  writeViewerNote,
   type RelationshipRecord,
   type RelationshipStatus,
 } from "./relationship";
@@ -471,6 +474,13 @@ export function claimInvitation(
   passphrase: string,
   choice: "accept" | "block",
   now: Date = new Date(),
+  /**
+   * Optional note the claimer sets for the inviter. Used only when `choice`
+   * is `accept`. Blank leaves any existing note for this viewer unchanged.
+   * A too-long note rejects the claim before the invitation or relationship
+   * is written. Never applied on `block`, and never written to `User.name`.
+   */
+  viewerNote?: string,
 ) {
   return update((store) => {
     const invitation = store.invitations.find((i) => i.token === token);
@@ -492,6 +502,12 @@ export function claimInvitation(
     );
     if (choice === "accept" && existing?.status === "BLOCKED")
       return { ok: false as const, reason: "blocked" };
+    let acceptedNote = "";
+    if (choice === "accept") {
+      const parsed = validateContactNote(viewerNote ?? "");
+      if (!parsed.ok) return { ok: false as const, reason: "note" as const };
+      acceptedNote = parsed.note;
+    }
     invitation.status = result.status;
     invitation.claimedByUserId = user.id;
     invitation.claimedAt = now.toISOString();
@@ -499,11 +515,18 @@ export function claimInvitation(
     // Refusal always records invitation_refusal, including when that replaces an older address_book marker.
     // Accept still cannot turn an existing BLOCKED row into CONNECTED.
     if (choice === "block") relationship.blockSource = INVITATION_REFUSAL_BLOCK_SOURCE;
+    const row = existing ?? relationship;
     if (existing) {
       existing.status = relationship.status;
       existing.updatedAt = now.toISOString();
       if (choice === "block") existing.blockSource = INVITATION_REFUSAL_BLOCK_SOURCE;
     } else store.relationships.push(relationship);
+    // A blank accept note does not clear a note this viewer already saved.
+    if (choice === "accept" && acceptedNote) {
+      const notes = writeViewerNote(row.viewerNotes, user.id, acceptedNote);
+      if (notes) row.viewerNotes = notes;
+      else delete row.viewerNotes;
+    }
     if (choice === "accept") {
       const letter = store.letters.find((l) => l.id === invitation.letterId)!;
       letter.recipientId = user.id;
@@ -517,6 +540,25 @@ export function claimInvitation(
     return { ok: true as const, letterId: invitation.letterId };
   });
 }
+function presentRelationship(
+  store: Store,
+  relationship: RelationshipRecord,
+  userId: string,
+) {
+  const contact =
+    store.users[
+      relationship.userAId === userId
+        ? relationship.userBId
+        : relationship.userAId
+    ];
+  if (!contact) return null;
+  return {
+    ...relationship,
+    contact,
+    displayName: contactDisplayName(contact.name, relationship.viewerNotes, userId),
+  };
+}
+
 function listRelationshipsByStatus(
   store: Store,
   userId: string,
@@ -529,13 +571,8 @@ function listRelationshipsByStatus(
     ) {
       return [];
     }
-    const contact =
-      store.users[
-        relationship.userAId === userId
-          ? relationship.userBId
-          : relationship.userAId
-      ];
-    return contact ? [{ ...relationship, contact }] : [];
+    const presented = presentRelationship(store, relationship, userId);
+    return presented ? [presented] : [];
   });
 }
 
@@ -571,7 +608,7 @@ export async function getAddressBookRelationship(
   ) {
     return null;
   }
-  return { ...relationship, contact };
+  return presentRelationship(store, relationship, userId)!;
 }
 
 export async function findUserByPublicId(publicId: string) {
@@ -718,6 +755,47 @@ export function blockRelationshipForUser(
     relationship.blockSource = ADDRESS_BOOK_BLOCK_SOURCE;
     relationship.updatedAt = now.toISOString();
     return { ...relationship };
+  });
+}
+
+export class ContactNoteError extends Error {}
+
+/**
+ * Set or clear the signed-in viewer's note for one contact.
+ * Only a CONNECTED row can be edited. The note is stored on `viewerNotes[userId]`
+ * of the shared row. Clearing removes that key only. `User.name` is not written.
+ */
+export function updateContactNoteForUser(
+  userId: string,
+  contactUserId: string,
+  rawNote: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    const relationship = findParticipantRelationship(
+      store,
+      userId,
+      contactUserId,
+    );
+    if (!relationship) {
+      throw new ContactNoteError("没有找到这段通信关系。");
+    }
+    if (relationship.status !== "CONNECTED") {
+      throw new ContactNoteError("只有正在通邮的联系人可以修改备注。");
+    }
+    const parsed = validateContactNote(rawNote);
+    if (!parsed.ok) throw new ContactNoteError(parsed.error);
+    const notes = writeViewerNote(relationship.viewerNotes, userId, parsed.note);
+    if (notes) relationship.viewerNotes = notes;
+    else delete relationship.viewerNotes;
+    relationship.updatedAt = now.toISOString();
+    const contact = store.users[contactUserId];
+    return {
+      ...relationship,
+      displayName: contact
+        ? contactDisplayName(contact.name, relationship.viewerNotes, userId)
+        : parsed.note,
+    };
   });
 }
 

@@ -42,7 +42,7 @@ export default async function AppHomePage({
   ]);
   const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
     id: r.contact.id,
-    name: r.contact.name,
+    name: r.displayName,
   }));
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-10 text-[#2f241b]">

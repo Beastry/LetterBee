@@ -7,6 +7,7 @@ import {
 } from "@/lib/relationship";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { unblockContactAction } from "../actions";
+import { ContactName } from "../contact-note";
 
 export default async function BlockedContactsPage({
   searchParams,
@@ -34,7 +35,7 @@ export default async function BlockedContactsPage({
           ) : null}
           {blocked.length ? (
             <ul className="mt-6 space-y-4">
-              {blocked.map(({ id, contact, blockSource }) => (
+              {blocked.map(({ id, contact, displayName, blockSource }) => (
                 <li
                   key={id}
                   className="rounded-xl border border-[#d7c3a4] p-4"
@@ -42,7 +43,7 @@ export default async function BlockedContactsPage({
                   data-contact-id={contact.id}
                   data-block-source={blockSource ?? "unproven"}
                 >
-                  <p>{contact.name}</p>
+                  <ContactName displayName={displayName} accountName={contact.name} />
                   <p className="mt-2 select-all font-mono">公开邮寄号：{contact.publicId}</p>
                   <p className="mt-2 text-[#6f5a43]">
                     {blockSource === INVITATION_REFUSAL_BLOCK_SOURCE

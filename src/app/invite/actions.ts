@@ -5,6 +5,7 @@ import { appRedirect as redirect } from "@/lib/app-redirect";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { claimInvitation, getInvitationByToken } from "@/lib/mail-store";
 import { evaluateInviteAccess } from "@/lib/invite";
+import { validateContactNote } from "@/lib/relationship";
 
 async function tokenFrom(form: FormData) {
   const token = String(form.get("token") ?? "");
@@ -45,11 +46,19 @@ export async function claimInviteAction(form: FormData) {
   const choice = String(form.get("choice") ?? "");
   if (choice !== "accept" && choice !== "block")
     return redirect(`/invite/${token}?error=invalid`);
+  const note = String(form.get("note") ?? "");
+  // The note is optional and only stored when the claimer accepts.
+  // A blank note still completes the claim. Refusal ignores the field.
+  if (choice === "accept" && !validateContactNote(note).ok) {
+    return redirect(`/invite/${token}?error=note`);
+  }
   const result = await claimInvitation(
     token,
     user,
     String(form.get("passphrase") ?? ""),
     choice,
+    new Date(),
+    choice === "accept" ? note : undefined,
   );
   if (!result.ok) return redirect(`/invite/${token}?error=${result.reason}`);
   return redirect(

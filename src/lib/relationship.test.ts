@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { canArchive, canBlock, canRestore, canSendLetter, canUnblock, createConnectedRelationship, normalizePair, sendLetterDeniedReason, UNBLOCK_INVITATION_REFUSAL_ERROR, UNBLOCK_NOT_BLOCKED_ERROR, UNBLOCK_UNPROVEN_ERROR, unblockDeniedReason } from "./relationship";
+import { DISPLAY_NAME_MAX_LENGTH } from "./profile";
+import { canArchive, canBlock, canRestore, canSendLetter, canUnblock, contactDisplayName, CONTACT_NOTE_INVALID_ERROR, CONTACT_NOTE_TOO_LONG_ERROR, createConnectedRelationship, normalizePair, readViewerNote, sendLetterDeniedReason, UNBLOCK_INVITATION_REFUSAL_ERROR, UNBLOCK_NOT_BLOCKED_ERROR, UNBLOCK_UNPROVEN_ERROR, unblockDeniedReason, validateContactNote, writeViewerNote } from "./relationship";
 it("双方顺序不会生成两个关系", () => {
   expect(normalizePair("b", "a")).toEqual(normalizePair("a", "b"));
   expect(() => normalizePair("a", "a")).toThrow();
@@ -44,4 +45,37 @@ it("只有通信簿屏蔽且带来源标记的关系可以解除，缺标记不�
   expect(canArchive("BLOCKED")).toBe(false);
   expect(canBlock("BLOCKED")).toBe(false);
   expect(canSendLetter("BLOCKED")).toBe(false);
+});
+it("本侧备注与登录昵称同样限长，留空表示没有备注", () => {
+  expect(validateContactNote("  阿近  ")).toEqual({ ok: true, note: "阿近" });
+  expect(validateContactNote("")).toEqual({ ok: true, note: "" });
+  expect(validateContactNote("   ")).toEqual({ ok: true, note: "" });
+  expect(validateContactNote(null)).toEqual({ ok: true, note: "" });
+  expect(validateContactNote(undefined)).toEqual({ ok: true, note: "" });
+  expect(validateContactNote("啊".repeat(DISPLAY_NAME_MAX_LENGTH))).toEqual({
+    ok: true,
+    note: "啊".repeat(DISPLAY_NAME_MAX_LENGTH),
+  });
+  expect(validateContactNote("啊".repeat(DISPLAY_NAME_MAX_LENGTH + 1))).toEqual({
+    ok: false,
+    error: CONTACT_NOTE_TOO_LONG_ERROR,
+  });
+  expect(CONTACT_NOTE_TOO_LONG_ERROR).toBe(`备注不能超过 ${DISPLAY_NAME_MAX_LENGTH} 个字。`);
+  expect(validateContactNote(12)).toEqual({ ok: false, error: CONTACT_NOTE_INVALID_ERROR });
+});
+it("备注只影响查看者自己的称呼，清空后回退账号名", () => {
+  const notes = writeViewerNote(undefined, "b", "阿近");
+  expect(notes).toEqual({ b: "阿近" });
+  expect(contactDisplayName("甲", notes, "b")).toBe("阿近");
+  expect(contactDisplayName("乙", notes, "a")).toBe("乙");
+  expect(readViewerNote(notes, "a")).toBe("");
+  const both = writeViewerNote(notes, "a", "  小林 ");
+  expect(both).toEqual({ b: "阿近", a: "小林" });
+  expect(contactDisplayName("乙", both, "a")).toBe("小林");
+  expect(contactDisplayName("甲", both, "b")).toBe("阿近");
+  expect(writeViewerNote(both, "a", "   ")).toEqual({ b: "阿近" });
+  expect(writeViewerNote({ b: "阿近" }, "b", "")).toBeUndefined();
+  expect(contactDisplayName("甲", undefined, "b")).toBe("甲");
+  expect(contactDisplayName("甲", { b: "  " }, "b")).toBe("甲");
+  expect(readViewerNote(["阿近"] as unknown as Record<string, string>, "b")).toBe("");
 });

@@ -27,7 +27,7 @@ export default async function WritePage({
     q = await searchParams;
   const contacts = (await listRelationshipsForUser(user.id)).map((r) => ({
     id: r.contact.id,
-    name: r.contact.name,
+    name: r.displayName,
     publicId: r.contact.publicId,
   }));
   if (q.draft) {

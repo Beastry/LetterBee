@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { getInvitationByToken } from "@/lib/mail-store";
 import { buildInvitePreview, evaluateInviteAccess } from "@/lib/invite";
+import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/profile";
+import { CONTACT_NOTE_TOO_LONG_ERROR } from "@/lib/relationship";
 import { claimInviteAction, verifyInvitePassphraseAction } from "../actions";
 
 const messages: Record<string, string> = {
@@ -13,6 +15,7 @@ const messages: Record<string, string> = {
   self: "这是你寄出的信，请把链接捎给收信人。",
   blocked: "你们之间已停止通邮，不能认领这封信。",
   invalid: "请重新选择收信方式。",
+  note: CONTACT_NOTE_TOO_LONG_ERROR,
 };
 export default async function InvitePage({
   params,
@@ -103,6 +106,21 @@ export default async function InvitePage({
               <form action={claimInviteAction} className="mt-8 space-y-4">
                 <input type="hidden" name="token" value={token} />
                 <p>以「{user.name}」收信。接收后，双方会进入彼此的通信簿。</p>
+                <label className="block">
+                  对「{record.inviter.name}」的昵称备注（可选）
+                  <input
+                    name="note"
+                    maxLength={DISPLAY_NAME_MAX_LENGTH}
+                    placeholder="例如：阿近。留空则显示对方账号名"
+                    autoComplete="off"
+                    aria-label={`对${record.inviter.name}的昵称备注`}
+                    data-testid="claim-note"
+                    className="mt-2 block w-full rounded-xl border border-[#d7c3a4] p-3"
+                  />
+                  <span className="mt-1 block text-sm leading-6 text-[#8a6a45]">
+                    只记在你自己的通信簿里，不会改对方的账号名。留空也可以收信。拒收不会保存这条备注。
+                  </span>
+                </label>
                 {record.invitation.passphraseHash && (
                   <label className="block">
                     认领时请确认收信口令
