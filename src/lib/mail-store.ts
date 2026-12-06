@@ -21,7 +21,14 @@ import {
   hashPassphrase,
   type InviteState,
 } from "./invite";
-import { canSendLetter, createConnectedRelationship } from "./relationship";
+import {
+  canArchive,
+  canRestore,
+  canSendLetter,
+  createConnectedRelationship,
+  sendLetterDeniedReason,
+  type RelationshipStatus,
+} from "./relationship";
 import { findPostOffice } from "./cities";
 import { scheduleDelivery, type GeoPoint } from "./delivery";
 
@@ -368,18 +375,54 @@ export function claimInvitation(
     return { ok: true as const, letterId: invitation.letterId };
   });
 }
+function listRelationshipsByStatus(
+  store: Store,
+  userId: string,
+  status: RelationshipStatus,
+) {
+  return store.relationships.flatMap((relationship) => {
+    if (
+      relationship.status !== status ||
+      (relationship.userAId !== userId && relationship.userBId !== userId)
+    ) {
+      return [];
+    }
+    const contact =
+      store.users[
+        relationship.userAId === userId
+          ? relationship.userBId
+          : relationship.userAId
+      ];
+    return contact ? [{ ...relationship, contact }] : [];
+  });
+}
+
 export async function listRelationshipsForUser(userId: string) {
   const store = await loadMailStore();
-  return store.relationships
-    .filter(
-      (r) =>
-        r.status === "CONNECTED" &&
-        (r.userAId === userId || r.userBId === userId),
-    )
-    .map((r) => ({
-      ...r,
-      contact: store.users[r.userAId === userId ? r.userBId : r.userAId],
-    }));
+  return listRelationshipsByStatus(store, userId, "CONNECTED");
+}
+
+export async function listArchivedRelationshipsForUser(userId: string) {
+  const store = await loadMailStore();
+  return listRelationshipsByStatus(store, userId, "ARCHIVED");
+}
+
+/** Connected or archived pair, so an archived contact's timeline stays reachable. */
+export async function getAddressBookRelationship(
+  userId: string,
+  contactId: string,
+) {
+  const store = await loadMailStore();
+  const relationship = findParticipantRelationship(store, userId, contactId);
+  const contact = store.users[contactId];
+  if (
+    !relationship ||
+    !contact ||
+    (relationship.status !== "CONNECTED" && relationship.status !== "ARCHIVED")
+  ) {
+    return null;
+  }
+  return { ...relationship, contact };
 }
 
 export async function findUserByPublicId(publicId: string) {
@@ -394,6 +437,81 @@ export async function getRelationshipBetween(userAId: string, userBId: string) {
       (r.userAId === userBId && r.userBId === userAId),
   );
 }
+
+function findParticipantRelationship(
+  store: Store,
+  userId: string,
+  contactUserId: string,
+) {
+  if (!userId || !contactUserId || userId === contactUserId) return undefined;
+  return store.relationships.find(
+    (relationship) =>
+      (relationship.userAId === userId &&
+        relationship.userBId === contactUserId) ||
+      (relationship.userBId === userId &&
+        relationship.userAId === contactUserId),
+  );
+}
+
+export class RelationshipArchiveError extends Error {}
+
+/**
+ * One normalized relationship row is shared by both people.
+ * Archiving or restoring changes that single status for both address books.
+ */
+export function archiveRelationshipForUser(
+  userId: string,
+  contactUserId: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    const relationship = findParticipantRelationship(
+      store,
+      userId,
+      contactUserId,
+    );
+    if (!relationship) {
+      throw new RelationshipArchiveError("没有找到这段通信关系。");
+    }
+    if (relationship.status === "ARCHIVED") {
+      throw new RelationshipArchiveError("这段通信已经归档。");
+    }
+    if (!canArchive(relationship.status)) {
+      throw new RelationshipArchiveError(
+        relationship.status === "BLOCKED"
+          ? "已拒收的关系不能归档。"
+          : "只有正在通邮的联系人可以归档。",
+      );
+    }
+    relationship.status = "ARCHIVED";
+    relationship.updatedAt = now.toISOString();
+    return { ...relationship };
+  });
+}
+
+export function restoreRelationshipForUser(
+  userId: string,
+  contactUserId: string,
+  now: Date = new Date(),
+) {
+  return update((store) => {
+    const relationship = findParticipantRelationship(
+      store,
+      userId,
+      contactUserId,
+    );
+    if (!relationship) {
+      throw new RelationshipArchiveError("没有找到这段通信关系。");
+    }
+    if (!canRestore(relationship.status)) {
+      throw new RelationshipArchiveError("只有已归档的通信可以恢复通邮。");
+    }
+    relationship.status = "CONNECTED";
+    relationship.updatedAt = now.toISOString();
+    return { ...relationship };
+  });
+}
+
 export class SendLetterError extends Error {}
 export function sendLetterToConnected(
   sender: MailUser,
@@ -436,11 +554,7 @@ export function sendLetterToConnected(
         (r.userBId === sender.id && r.userAId === recipient.id),
     );
     if (!relationship || !canSendLetter(relationship.status))
-      throw new SendLetterError(
-        relationship?.status === "BLOCKED"
-          ? "你们之间已设置拒收，暂时不能寄信。"
-          : "你们尚未建立通信关系，请先通过邀请信认领通邮。",
-      );
+      throw new SendLetterError(sendLetterDeniedReason(relationship?.status));
     const now = input.now ?? new Date();
     const createdAt = now.toISOString();
     const id = randomUUID();

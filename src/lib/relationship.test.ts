@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canSendLetter, createConnectedRelationship, normalizePair } from "./relationship";
+import { canArchive, canRestore, canSendLetter, createConnectedRelationship, normalizePair, sendLetterDeniedReason } from "./relationship";
 it("双方顺序不会生成两个关系", () => {
   expect(normalizePair("b", "a")).toEqual(normalizePair("a", "b"));
   expect(() => normalizePair("a", "a")).toThrow();
@@ -8,4 +8,14 @@ it("双方顺序不会生成两个关系", () => {
 it("仅已通邮关系可继续寄信", () => {
   expect(canSendLetter("CONNECTED")).toBe(true);
   for (const status of ["BLOCKED", "ARCHIVED", "PENDING_INVITE"] as const) expect(canSendLetter(status)).toBe(false);
+  expect(sendLetterDeniedReason("ARCHIVED")).toBe("这位联系人已归档，恢复通邮后才能再寄信。");
+  expect(sendLetterDeniedReason("BLOCKED")).toBe("你们之间已设置拒收，暂时不能寄信。");
+  expect(sendLetterDeniedReason("PENDING_INVITE")).toBe("你们尚未建立通信关系，请先通过邀请信认领通邮。");
+  expect(sendLetterDeniedReason(undefined)).toBe("你们尚未建立通信关系，请先通过邀请信认领通邮。");
+});
+it("只有正在通邮的关系可以归档，只有已归档的关系可以恢复", () => {
+  expect(canArchive("CONNECTED")).toBe(true);
+  expect(canRestore("ARCHIVED")).toBe(true);
+  for (const status of ["BLOCKED", "ARCHIVED", "PENDING_INVITE"] as const) expect(canArchive(status)).toBe(false);
+  for (const status of ["CONNECTED", "BLOCKED", "PENDING_INVITE"] as const) expect(canRestore(status)).toBe(false);
 });

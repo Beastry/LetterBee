@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { listCorrespondenceWith } from "@/lib/correspondence";
-import { listRelationshipsForUser } from "@/lib/mail-store";
+import { getAddressBookRelationship } from "@/lib/mail-store";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
+import { archiveContactAction, restoreContactAction } from "../actions";
 
 const statusLabel = {
   POSTED: "已寄出",
@@ -17,30 +18,51 @@ function shanghaiTime(value: string) {
 
 export default async function ContactCorrespondencePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { error }] = await Promise.all([params, searchParams]);
   const rawUser = await getCurrentUser();
   if (!rawUser) {
     redirect(`/login?next=${encodeURIComponent(`/app/contacts/${id}`)}`);
   }
   const user = await ensurePublicId(rawUser);
-  const relationships = await listRelationshipsForUser(user.id);
-  const relationship = relationships.find((item) => item.contact?.id === id);
+  const relationship = await getAddressBookRelationship(user.id, id);
   if (!relationship?.contact) notFound();
   const contact = relationship.contact;
+  const archived = relationship.status === "ARCHIVED";
   const entries = await listCorrespondenceWith(user.id, contact.id);
+  const here = `/app/contacts/${contact.id}`;
 
   return (
     <main className="min-h-screen bg-[#f5efe3] px-6 py-12 text-[#2f241b]">
       <div className="mx-auto max-w-2xl">
-        <Link href="/app/contacts">← 回到通信簿</Link>
+        <p>
+          <Link href="/app/contacts">← 回到通信簿</Link>
+          {archived ? (
+            <>
+              {" · "}
+              <Link href="/app/contacts/archived">已归档</Link>
+            </>
+          ) : null}
+        </p>
         <section className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
           <h1 className="text-3xl font-semibold">与{contact.name}的往来书信</h1>
-          <p className="mt-4 leading-7 text-[#6f5a43]">
-            只列出你们两人之间已经寄出的信，按寄出时间从新到旧排列。运输中的信只显示状态和预计到达。
+          <p
+            className="mt-4 leading-7 text-[#6f5a43]"
+            data-relationship-status={relationship.status}
+          >
+            {archived
+              ? "这段通信已归档。往来信件仍留在这里，已经拆阅的信也可以打开。恢复通邮之后，才能再寄新信。"
+              : "只列出你们两人之间已经寄出的信，按寄出时间从新到旧排列。运输中的信只显示状态和预计到达。"}
           </p>
+          {error ? (
+            <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
+              {error}
+            </p>
+          ) : null}
           {entries.length ? (
             <ol className="mt-6 space-y-4" data-testid="correspondence-timeline">
               {entries.map((entry) => (
@@ -81,16 +103,55 @@ export default async function ContactCorrespondencePage({
           ) : (
             <div className="mt-6" data-testid="correspondence-empty">
               <p className="text-[#8a6a45]">
-                还没有与{contact.name}的往来信件。
+                {archived
+                  ? `还没有与${contact.name}的往来信件。恢复通邮后可以再写信。`
+                  : `还没有与${contact.name}的往来信件。`}
               </p>
-              <Link
-                className="mt-4 inline-block underline"
-                href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
-              >
-                给{contact.name}写一封信 →
-              </Link>
+              {archived ? null : (
+                <Link
+                  className="mt-4 inline-block underline"
+                  href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
+                >
+                  给{contact.name}写一封信 →
+                </Link>
+              )}
             </div>
           )}
+          <div className="mt-8 border-t border-[#d7c3a4] pt-6">
+            {archived ? (
+              <form action={restoreContactAction}>
+                <p className="leading-7 text-[#6f5a43]">
+                  恢复后，你们会重新出现在彼此的通信簿里，也可以再寄信。
+                </p>
+                <input type="hidden" name="contactId" value={contact.id} />
+                <input type="hidden" name="next" value={here} />
+                <input type="hidden" name="success" value={here} />
+                <button
+                  type="submit"
+                  className="mt-4 rounded-full bg-[#6f432a] px-5 py-2 text-sm font-medium text-[#fff8ec]"
+                  data-testid="restore-contact"
+                >
+                  恢复通邮
+                </button>
+              </form>
+            ) : (
+              <form action={archiveContactAction}>
+                <p className="leading-7 text-[#6f5a43]">
+                  归档后，双方的通信簿都会把彼此收起，新信暂不能寄出。已经往来的信仍可打开，也可以日后再恢复通邮。
+                </p>
+                <input type="hidden" name="contactId" value={contact.id} />
+                <input type="hidden" name="next" value={here} />
+                <input type="hidden" name="success" value={here} />
+                <button
+                  type="submit"
+                  className="mt-4 rounded-full border border-[#9b7a52] px-5 py-2 text-sm text-[#5d4329]"
+                  data-testid="archive-contact"
+                >
+                  归档这段通信
+                </button>
+              </form>
+            )}
+          </div>
         </section>
       </div>
     </main>
