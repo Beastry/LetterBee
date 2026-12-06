@@ -8,8 +8,11 @@ it("归档回跳只留在通信簿", () => {
   const contactId = "c0123456789abcdef0123456789abcdef";
   expect(safeContactsReturnPath("/app/contacts")).toBe("/app/contacts");
   expect(safeContactsReturnPath("/app/contacts/archived")).toBe("/app/contacts/archived");
+  expect(safeContactsReturnPath("/app/contacts/blocked")).toBe("/app/contacts/blocked");
   expect(safeContactsReturnPath(`/app/contacts/${contactId}`)).toBe(`/app/contacts/${contactId}`);
-  for (const value of ["/app/settings", "https://example.com", "/app/contacts/../settings", "/app/contacts/archived?next=https://example.com", ""]) {
+  expect(safeContactsReturnPath("/app/contacts/blocked", "/app/contacts/blocked")).toBe("/app/contacts/blocked");
+  for (const value of ["/app/settings", "https://example.com", "/app/contacts/../settings", "/app/contacts/archived?next=https://example.com", "/app/contacts/blocked?next=https://example.com", "/letterbee/app/contacts/blocked", ""]) {
     expect(safeContactsReturnPath(value)).toBe("/app/contacts");
   }
+  expect(safeContactsReturnPath("https://example.com", "/app/contacts/blocked")).toBe("/app/contacts/blocked");
 });

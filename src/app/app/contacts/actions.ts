@@ -3,7 +3,9 @@
 import { appRedirect as redirect } from "@/lib/app-redirect";
 import {
   archiveRelationshipForUser,
+  blockRelationshipForUser,
   RelationshipArchiveError,
+  RelationshipBlockError,
   restoreRelationshipForUser,
 } from "@/lib/mail-store";
 import { safeContactsReturnPath } from "@/lib/navigation";
@@ -52,4 +54,20 @@ export async function restoreContactAction(form: FormData) {
     return redirect(withError(next, error.message));
   }
   return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts"));
+}
+
+export async function blockContactAction(form: FormData) {
+  const contactId = String(form.get("contactId") ?? "").trim();
+  const next = safeContactsReturnPath(String(form.get("next") ?? ""));
+  const user = await requireUser(next);
+  if (!contactId) {
+    return redirect(withError(next, "请选择要屏蔽的联系人。"));
+  }
+  try {
+    await blockRelationshipForUser(user.id, contactId);
+  } catch (error) {
+    if (!(error instanceof RelationshipBlockError)) throw error;
+    return redirect(withError(next, error.message));
+  }
+  return redirect(safeContactsReturnPath(String(form.get("success") ?? ""), "/app/contacts/blocked"));
 }

@@ -9,6 +9,7 @@ import {
   getAddressBookRelationship,
   getReadableMailLetter,
   listArchivedRelationshipsForUser,
+  listBlockedRelationshipsForUser,
   listMailboxLetters,
   listRelationshipsForUser,
   loadMailStore,
@@ -162,6 +163,8 @@ it("拒收关系不能借归档或恢复改写，旁人也不能改别人的关�
   expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === invite.id)?.status).toBe("BLOCKED");
   expect(await listRelationshipsForUser(a.id)).toEqual([]);
   expect(await listArchivedRelationshipsForUser(a.id)).toEqual([]);
-  expect(await getAddressBookRelationship(a.id, b.id)).toBeNull();
+  expect((await listBlockedRelationshipsForUser(a.id)).map((row) => row.contact.id)).toEqual([b.id]);
+  expect((await getAddressBookRelationship(a.id, b.id))?.status).toBe("BLOCKED");
+  expect((await getAddressBookRelationship(b.id, a.id))?.contact.id).toBe(a.id);
   expect((await loadMailStore()).letters).toHaveLength(1);
 });

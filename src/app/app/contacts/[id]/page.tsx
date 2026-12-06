@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { listCorrespondenceWith } from "@/lib/correspondence";
 import { getAddressBookRelationship } from "@/lib/mail-store";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
-import { archiveContactAction, restoreContactAction } from "../actions";
+import { archiveContactAction, blockContactAction, restoreContactAction } from "../actions";
 
 const statusLabel = {
   POSTED: "已寄出",
@@ -33,6 +33,7 @@ export default async function ContactCorrespondencePage({
   if (!relationship?.contact) notFound();
   const contact = relationship.contact;
   const archived = relationship.status === "ARCHIVED";
+  const blocked = relationship.status === "BLOCKED";
   const entries = await listCorrespondenceWith(user.id, contact.id);
   const here = `/app/contacts/${contact.id}`;
 
@@ -47,6 +48,12 @@ export default async function ContactCorrespondencePage({
               <Link href="/app/contacts/archived">已归档</Link>
             </>
           ) : null}
+          {blocked ? (
+            <>
+              {" · "}
+              <Link href="/app/contacts/blocked">已屏蔽</Link>
+            </>
+          ) : null}
         </p>
         <section className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
           <h1 className="text-3xl font-semibold">与{contact.name}的往来书信</h1>
@@ -54,9 +61,11 @@ export default async function ContactCorrespondencePage({
             className="mt-4 leading-7 text-[#6f5a43]"
             data-relationship-status={relationship.status}
           >
-            {archived
-              ? "这段通信已归档。往来信件仍留在这里，已经拆阅的信也可以打开。恢复通邮之后，才能再寄新信。"
-              : "只列出你们两人之间已经寄出的信，按寄出时间从新到旧排列。运输中的信只显示状态和预计到达。"}
+            {blocked
+              ? "这段通信已屏蔽。往来信件仍留在这里，已经拆阅的信也可以打开。双方都不能再寄新信。"
+              : archived
+                ? "这段通信已归档。往来信件仍留在这里，已经拆阅的信也可以打开。恢复通邮之后，才能再寄新信。"
+                : "只列出你们两人之间已经寄出的信，按寄出时间从新到旧排列。运输中的信只显示状态和预计到达。"}
           </p>
           {error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
@@ -103,11 +112,13 @@ export default async function ContactCorrespondencePage({
           ) : (
             <div className="mt-6" data-testid="correspondence-empty">
               <p className="text-[#8a6a45]">
-                {archived
-                  ? `还没有与${contact.name}的往来信件。恢复通邮后可以再写信。`
-                  : `还没有与${contact.name}的往来信件。`}
+                {blocked
+                  ? `还没有与${contact.name}的往来信件。这段通信已屏蔽，不能再寄新信。`
+                  : archived
+                    ? `还没有与${contact.name}的往来信件。恢复通邮后可以再写信。`
+                    : `还没有与${contact.name}的往来信件。`}
               </p>
-              {archived ? null : (
+              {archived || blocked ? null : (
                 <Link
                   className="mt-4 inline-block underline"
                   href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
@@ -118,38 +129,76 @@ export default async function ContactCorrespondencePage({
             </div>
           )}
           <div className="mt-8 border-t border-[#d7c3a4] pt-6">
-            {archived ? (
-              <form action={restoreContactAction}>
-                <p className="leading-7 text-[#6f5a43]">
-                  恢复后，你们会重新出现在彼此的通信簿里，也可以再寄信。
-                </p>
-                <input type="hidden" name="contactId" value={contact.id} />
-                <input type="hidden" name="next" value={here} />
-                <input type="hidden" name="success" value={here} />
-                <button
-                  type="submit"
-                  className="mt-4 rounded-full bg-[#6f432a] px-5 py-2 text-sm font-medium text-[#fff8ec]"
-                  data-testid="restore-contact"
-                >
-                  恢复通邮
-                </button>
-              </form>
+            {blocked ? (
+              <p className="leading-7 text-[#6f5a43]" data-testid="blocked-notice">
+                双方都不能再寄新信。已经拆阅的信仍可打开。这里不提供解除屏蔽。
+              </p>
+            ) : archived ? (
+              <>
+                <form action={restoreContactAction}>
+                  <p className="leading-7 text-[#6f5a43]">
+                    恢复后，你们会重新出现在彼此的通信簿里，也可以再寄信。
+                  </p>
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <input type="hidden" name="next" value={here} />
+                  <input type="hidden" name="success" value={here} />
+                  <button
+                    type="submit"
+                    className="mt-4 rounded-full bg-[#6f432a] px-5 py-2 text-sm font-medium text-[#fff8ec]"
+                    data-testid="restore-contact"
+                  >
+                    恢复通邮
+                  </button>
+                </form>
+                <form action={blockContactAction} className="mt-6">
+                  <p className="leading-7 text-[#6f5a43]">
+                    屏蔽不是恢复，也不是继续归档。屏蔽后会离开已归档，双方都不能再寄新信，也不能从这里恢复通邮。已经往来的信仍可打开。
+                  </p>
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <input type="hidden" name="next" value={here} />
+                  <input type="hidden" name="success" value={here} />
+                  <button
+                    type="submit"
+                    className="mt-4 rounded-full border border-[#9b7a52] px-5 py-2 text-sm text-[#5d4329]"
+                    data-testid="block-contact"
+                  >
+                    屏蔽这段通信
+                  </button>
+                </form>
+              </>
             ) : (
-              <form action={archiveContactAction}>
-                <p className="leading-7 text-[#6f5a43]">
-                  归档后，双方的通信簿都会把彼此收起，新信暂不能寄出。已经往来的信仍可打开，也可以日后再恢复通邮。
-                </p>
-                <input type="hidden" name="contactId" value={contact.id} />
-                <input type="hidden" name="next" value={here} />
-                <input type="hidden" name="success" value={here} />
-                <button
-                  type="submit"
-                  className="mt-4 rounded-full border border-[#9b7a52] px-5 py-2 text-sm text-[#5d4329]"
-                  data-testid="archive-contact"
-                >
-                  归档这段通信
-                </button>
-              </form>
+              <>
+                <form action={archiveContactAction}>
+                  <p className="leading-7 text-[#6f5a43]">
+                    归档后，双方的通信簿都会把彼此收起，新信暂不能寄出。已经往来的信仍可打开，也可以日后再恢复通邮。
+                  </p>
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <input type="hidden" name="next" value={here} />
+                  <input type="hidden" name="success" value={here} />
+                  <button
+                    type="submit"
+                    className="mt-4 rounded-full border border-[#9b7a52] px-5 py-2 text-sm text-[#5d4329]"
+                    data-testid="archive-contact"
+                  >
+                    归档这段通信
+                  </button>
+                </form>
+                <form action={blockContactAction} className="mt-6">
+                  <p className="leading-7 text-[#6f5a43]">
+                    屏蔽后，双方都会从通信簿和已归档里消失，都不能再寄新信。已经往来的信仍可打开。这里不能解除屏蔽。
+                  </p>
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <input type="hidden" name="next" value={here} />
+                  <input type="hidden" name="success" value={here} />
+                  <button
+                    type="submit"
+                    className="mt-4 rounded-full border border-[#9b7a52] px-5 py-2 text-sm text-[#5d4329]"
+                    data-testid="block-contact"
+                  >
+                    屏蔽这段通信
+                  </button>
+                </form>
+              </>
             )}
           </div>
         </section>

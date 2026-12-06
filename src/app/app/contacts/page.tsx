@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import {
   listArchivedRelationshipsForUser,
+  listBlockedRelationshipsForUser,
   listRelationshipsForUser,
 } from "@/lib/mail-store";
-import { archiveContactAction } from "./actions";
+import { archiveContactAction, blockContactAction } from "./actions";
 
 export default async function ContactsPage({
   searchParams,
@@ -15,9 +16,10 @@ export default async function ContactsPage({
   const [rawUser, params] = await Promise.all([getCurrentUser(), searchParams]);
   if (!rawUser) redirect("/login?next=/app/contacts");
   const user = await ensurePublicId(rawUser);
-  const [relationships, archived] = await Promise.all([
+  const [relationships, archived, blocked] = await Promise.all([
     listRelationshipsForUser(user.id),
     listArchivedRelationshipsForUser(user.id),
+    listBlockedRelationshipsForUser(user.id),
   ]);
 
   return (
@@ -28,7 +30,7 @@ export default async function ContactsPage({
           <h1 className="text-3xl font-semibold">通信簿</h1>
           <p className="mt-4">每一次认领，都是一段通信的开始。</p>
           <p className="mt-3 leading-7 text-[#6f5a43]">
-            归档会把这段通信从双方的通信簿收起，新信暂时不能寄出。已经往来的信仍留在信匣里，也可以从已归档里恢复通邮。
+            归档会把这段通信从双方的通信簿收起，新信暂时不能寄出。已经往来的信仍留在信匣里，也可以从已归档里恢复通邮。屏蔽会把这段通信从双方的通信簿和已归档里收起，之后都不能再寄新信。已经往来的信仍可打开。这里不提供解除屏蔽。
           </p>
           {params.error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
@@ -68,15 +70,31 @@ export default async function ContactsPage({
                         归档
                       </button>
                     </form>
+                    <form action={blockContactAction} className="inline">
+                      <input type="hidden" name="contactId" value={contact.id} />
+                      <input type="hidden" name="next" value="/app/contacts" />
+                      <input type="hidden" name="success" value="/app/contacts/blocked" />
+                      <button
+                        type="submit"
+                        className="underline"
+                        data-testid="block-contact"
+                      >
+                        屏蔽
+                      </button>
+                    </form>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="mt-6 text-[#8a6a45]">
-              {archived.length
-                ? "正在通邮的人已经收进已归档。恢复通邮后，会重新出现在这里。"
-                : "还没有通邮的人。先给一个新的人写封信吧。"}
+              {archived.length && blocked.length
+                ? "正在通邮的人已经收进已归档或已屏蔽。"
+                : archived.length
+                  ? "正在通邮的人已经收进已归档。恢复通邮后，会重新出现在这里。"
+                  : blocked.length
+                    ? "正在通邮的人已经收进已屏蔽。已屏蔽的通信不能从这里恢复。"
+                    : "还没有通邮的人。先给一个新的人写封信吧。"}
             </p>
           )}
           <p className="mt-8 flex flex-col gap-3">
@@ -86,6 +104,13 @@ export default async function ContactsPage({
               data-testid="archived-entry"
             >
               已归档{archived.length ? `（${archived.length}）` : ""} →
+            </Link>
+            <Link
+              href="/app/contacts/blocked"
+              className="underline"
+              data-testid="blocked-entry"
+            >
+              已屏蔽{blocked.length ? `（${blocked.length}）` : ""} →
             </Link>
             <Link href="/app/write?mode=new" className="underline">
               写给一个新的人 →

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { listArchivedRelationshipsForUser } from "@/lib/mail-store";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
-import { restoreContactAction } from "../actions";
+import { blockContactAction, restoreContactAction } from "../actions";
 
 export default async function ArchivedContactsPage({
   searchParams,
@@ -21,7 +21,7 @@ export default async function ArchivedContactsPage({
         <section className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
           <h1 className="text-3xl font-semibold">已归档</h1>
           <p className="mt-4 leading-7 text-[#6f5a43]">
-            这些通信暂时收起。往来信件还在，恢复通邮后会重新出现在通信簿里，也可以再写信。
+            这些通信暂时收起。往来信件还在，恢复通邮后会重新出现在通信簿里，也可以再写信。屏蔽不是归档：屏蔽后会离开这里，双方都不能再寄新信，也不能从这里恢复通邮。
           </p>
           {params.error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
@@ -54,6 +54,18 @@ export default async function ArchivedContactsPage({
                         data-testid="restore-contact"
                       >
                         恢复通邮
+                      </button>
+                    </form>
+                    <form action={blockContactAction} className="inline">
+                      <input type="hidden" name="contactId" value={contact.id} />
+                      <input type="hidden" name="next" value="/app/contacts/archived" />
+                      <input type="hidden" name="success" value="/app/contacts/blocked" />
+                      <button
+                        type="submit"
+                        className="underline"
+                        data-testid="block-contact"
+                      >
+                        屏蔽
                       </button>
                     </form>
                   </div>
