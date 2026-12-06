@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canArchive, canBlock, canRestore, canSendLetter, createConnectedRelationship, normalizePair, sendLetterDeniedReason } from "./relationship";
+import { canArchive, canBlock, canRestore, canSendLetter, canUnblock, createConnectedRelationship, normalizePair, sendLetterDeniedReason, UNBLOCK_INVITATION_REFUSAL_ERROR, UNBLOCK_NOT_BLOCKED_ERROR, UNBLOCK_UNPROVEN_ERROR, unblockDeniedReason } from "./relationship";
 it("双方顺序不会生成两个关系", () => {
   expect(normalizePair("b", "a")).toEqual(normalizePair("a", "b"));
   expect(() => normalizePair("a", "a")).toThrow();
@@ -26,4 +26,22 @@ it("正在通邮或已归档的关系可以屏蔽，已屏蔽和未通邮的不�
   expect(canSendLetter("BLOCKED")).toBe(false);
   expect(canArchive("BLOCKED")).toBe(false);
   expect(canRestore("BLOCKED")).toBe(false);
+});
+it("只有通信簿屏蔽且带来源标记的关系可以解除，缺标记不能当成曾经通邮", () => {
+  expect(canUnblock("BLOCKED", "address_book")).toBe(true);
+  expect(unblockDeniedReason("BLOCKED", "address_book")).toBe("");
+  expect(canUnblock("BLOCKED", "invitation_refusal")).toBe(false);
+  expect(unblockDeniedReason("BLOCKED", "invitation_refusal")).toBe(UNBLOCK_INVITATION_REFUSAL_ERROR);
+  for (const source of [undefined, null, "", "legacy", "ADDRESS_BOOK", " address_book"]) {
+    expect(canUnblock("BLOCKED", source)).toBe(false);
+    expect(unblockDeniedReason("BLOCKED", source)).toBe(UNBLOCK_UNPROVEN_ERROR);
+  }
+  for (const status of ["CONNECTED", "ARCHIVED", "PENDING_INVITE"] as const) {
+    expect(canUnblock(status, "address_book")).toBe(false);
+    expect(unblockDeniedReason(status, "address_book")).toBe(UNBLOCK_NOT_BLOCKED_ERROR);
+  }
+  expect(canRestore("BLOCKED")).toBe(false);
+  expect(canArchive("BLOCKED")).toBe(false);
+  expect(canBlock("BLOCKED")).toBe(false);
+  expect(canSendLetter("BLOCKED")).toBe(false);
 });

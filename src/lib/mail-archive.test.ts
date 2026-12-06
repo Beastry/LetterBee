@@ -160,7 +160,10 @@ it("拒收关系不能借归档或恢复改写，旁人也不能改别人的关�
   await expect(restoreRelationshipForUser(a.id, b.id)).rejects.toThrow("只有已归档的通信可以恢复通邮。");
   await expect(archiveRelationshipForUser(a.id, a.id)).rejects.toThrow("没有找到这段通信关系。");
   await expect(restoreRelationshipForUser(outsider.id, a.id)).rejects.toThrow("没有找到这段通信关系。");
-  expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === invite.id)?.status).toBe("BLOCKED");
+  expect((await loadMailStore()).relationships.find((row) => row.createdFromInvitationId === invite.id)).toMatchObject({
+    status: "BLOCKED",
+    blockSource: "invitation_refusal",
+  });
   expect(await listRelationshipsForUser(a.id)).toEqual([]);
   expect(await listArchivedRelationshipsForUser(a.id)).toEqual([]);
   expect((await listBlockedRelationshipsForUser(a.id)).map((row) => row.contact.id)).toEqual([b.id]);

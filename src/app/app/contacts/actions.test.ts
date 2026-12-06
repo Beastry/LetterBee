@@ -188,3 +188,131 @@ it("屏蔽失败留在通信簿，并使用中文错误", async () => {
   expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("BLOCKED");
   expect(await mail.listRelationshipsForUser(a.id)).toEqual([]);
 });
+
+it("解除屏蔽成功后回到通信簿，且不会把 basePath 叠进站内路径", async () => {
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const { mail, actions } = await subject();
+  const a = await mail.registerMailUser({ name: "甲", postOfficeId: "shenzhen-central" });
+  const b = await mail.registerMailUser({ name: "乙", postOfficeId: "chengdu-central" });
+  const invite = await mail.createInvitationWithLetter(a, {
+    recipientHintName: "乙",
+    content: "给乙",
+    expiresInDays: 7,
+  });
+  expect((await mail.claimInvitation(invite.token, b, "", "accept")).ok).toBe(true);
+  await mail.blockRelationshipForUser(a.id, b.id);
+  session.user = { id: b.id, name: b.name, publicId: b.publicId };
+  headerState.current = new Headers({ "next-action": "unblock" });
+
+  await expect(
+    actions.unblockContactAction(
+      form({
+        contactId: a.id,
+        next: "/app/contacts/blocked",
+        success: "/app/contacts",
+      }),
+    ),
+  ).rejects.toThrow(/^\/app\/contacts$/);
+  expect(clientAddBasePath(redirected.path)).toBe("/letterbee/app/contacts");
+  expect(redirected.path.includes("/letterbee/letterbee")).toBe(false);
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("CONNECTED");
+  expect((await mail.listRelationshipsForUser(a.id)).map((row) => row.contact.id)).toEqual([b.id]);
+  expect((await mail.listRelationshipsForUser(b.id)).map((row) => row.contact.id)).toEqual([a.id]);
+  expect(await mail.listBlockedRelationshipsForUser(a.id)).toEqual([]);
+  expect(await mail.listArchivedRelationshipsForUser(a.id)).toEqual([]);
+
+  await mail.blockRelationshipForUser(a.id, b.id);
+  headerState.current = new Headers();
+  await expect(
+    actions.unblockContactAction(
+      form({
+        contactId: a.id,
+        next: `/app/contacts/${a.id}`,
+        success: `/app/contacts/${a.id}`,
+      }),
+    ),
+  ).rejects.toThrow(new RegExp(`^/letterbee/app/contacts/${a.id}$`));
+  expect(redirected.path).toBe(`/letterbee/app/contacts/${a.id}`);
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("CONNECTED");
+
+  await mail.archiveRelationshipForUser(a.id, b.id);
+  await mail.blockRelationshipForUser(a.id, b.id);
+  headerState.current = new Headers({ "next-action": "unblock" });
+  await expect(
+    actions.unblockContactAction(
+      form({
+        contactId: a.id,
+        next: "/app/contacts/blocked",
+        success: "https://example.com",
+      }),
+    ),
+  ).rejects.toThrow(/^\/app\/contacts$/);
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("CONNECTED");
+  expect(await mail.listArchivedRelationshipsForUser(a.id)).toEqual([]);
+
+  const file = path.join(directory, "mail.json");
+  await mail.blockRelationshipForUser(a.id, b.id);
+  const raw = JSON.parse(await readFile(file, "utf8")) as {
+    relationships: Array<{ blockSource?: string }>;
+  };
+  delete raw.relationships[0]?.blockSource;
+  await writeFile(file, JSON.stringify(raw));
+  await expect(
+    actions.unblockContactAction(
+      form({
+        contactId: a.id,
+        next: "/app/contacts/blocked",
+        success: "/app/contacts",
+      }),
+    ),
+  ).rejects.toThrow(/^\/app\/contacts\/blocked\?error=/);
+  expect(decodeURIComponent(redirected.path)).toContain("无法确认这段通信曾经通邮，不能解除屏蔽。");
+  expect(clientAddBasePath(redirected.path)).not.toContain("/letterbee/letterbee");
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("BLOCKED");
+});
+
+it("邀请拒收的解除被拒绝，并留在已屏蔽列表", async () => {
+  const { mail, actions } = await subject();
+  const a = await mail.registerMailUser({ name: "甲" });
+  const b = await mail.registerMailUser({ name: "乙" });
+  const invite = await mail.createInvitationWithLetter(a, {
+    recipientHintName: "乙",
+    content: "拒收",
+    expiresInDays: 7,
+  });
+  expect((await mail.claimInvitation(invite.token, b, "", "block")).ok).toBe(true);
+  session.user = { id: a.id, name: a.name, publicId: a.publicId };
+  headerState.current = new Headers({ "next-action": "unblock" });
+
+  await expect(
+    actions.unblockContactAction(form({ next: "/app/contacts/blocked", success: "/app/contacts" })),
+  ).rejects.toThrow(/^\/app\/contacts\/blocked\?error=/);
+  expect(decodeURIComponent(redirected.path)).toContain("请选择要解除屏蔽的联系人。");
+
+  await expect(
+    actions.unblockContactAction(
+      form({
+        contactId: b.id,
+        next: "https://example.com/phish",
+        success: "/app/contacts",
+      }),
+    ),
+  ).rejects.toThrow(/^\/app\/contacts\/blocked\?error=/);
+  expect(decodeURIComponent(redirected.path)).toContain("邀请认领时拒收产生的屏蔽不能解除。");
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("BLOCKED");
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.blockSource).toBe("invitation_refusal");
+  expect(await mail.listRelationshipsForUser(a.id)).toEqual([]);
+  expect((await mail.listBlockedRelationshipsForUser(a.id)).map((row) => row.contact.id)).toEqual([b.id]);
+
+  headerState.current = new Headers();
+  session.user = null;
+  await expect(
+    actions.unblockContactAction(
+      form({ contactId: b.id, next: "/app/contacts/blocked" }),
+    ),
+  ).rejects.toThrow(/^\/letterbee\/login\?next=/);
+  expect(redirected.path).toBe(
+    `/letterbee/login?next=${encodeURIComponent("/app/contacts/blocked")}`,
+  );
+  expect(redirected.path.includes("/letterbee/letterbee")).toBe(false);
+});
