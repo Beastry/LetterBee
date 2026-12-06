@@ -13,7 +13,12 @@ import {
 } from "./draft-address";
 import { mailSnapshotStorage } from "./persistence";
 import { randomUUID } from "node:crypto";
-import { allocatePublicId } from "./public-id";
+import {
+  allocatePublicId,
+  PUBLIC_ID_MISSING_USER_ERROR,
+  PUBLIC_ID_TAKEN_ERROR,
+  validateCustomPublicId,
+} from "./public-id";
 import {
   claimInviteState,
   DEFAULT_INVITE_TTL_MS,
@@ -429,6 +434,29 @@ export async function findUserByPublicId(publicId: string) {
   return Object.values((await loadMailStore()).users).find(
     (user) => user.publicId === publicId,
   );
+}
+
+export class PublicIdChangeError extends Error {}
+
+/**
+ * Replace this user's current public mailing id.
+ * Lookup is exact and latest-only: the previous id is dropped and does not forward.
+ * Letters and relationships are left untouched.
+ */
+export function updateUserPublicId(userId: string, publicId: string) {
+  return update((store) => {
+    const user = store.users[userId];
+    if (!user) throw new PublicIdChangeError(PUBLIC_ID_MISSING_USER_ERROR);
+    const validation = validateCustomPublicId(publicId);
+    if (!validation.ok) throw new PublicIdChangeError(validation.error);
+    const taken = Object.values(store.users).some(
+      (other) =>
+        other.publicId === validation.publicId && other.id !== userId,
+    );
+    if (taken) throw new PublicIdChangeError(PUBLIC_ID_TAKEN_ERROR);
+    user.publicId = validation.publicId;
+    return { ...user };
+  });
 }
 export async function getRelationshipBetween(userAId: string, userBId: string) {
   return (await loadMailStore()).relationships.find(

@@ -2,15 +2,24 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cityOptions } from "@/lib/cities";
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/profile";
+import {
+  CUSTOM_PUBLIC_ID_MAX_LENGTH,
+  CUSTOM_PUBLIC_ID_MIN_LENGTH,
+} from "@/lib/public-id";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
-import { saveProfileAction } from "../../actions";
+import { saveProfileAction, savePublicIdAction } from "../../actions";
 import { ProfileLocationFields } from "./profile-location-fields";
 import { PublicIdCard } from "./public-id-card";
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    publicIdError?: string;
+    publicIdSaved?: string;
+    publicIdAttempt?: string;
+  }>;
 }) {
   const [rawUser, params] = await Promise.all([getCurrentUser(), searchParams]);
 
@@ -40,7 +49,15 @@ export default async function SettingsPage({
             第一版只精确到城市和邮政局，不记录真实门牌地址。后续寄给你的信会默认送到这里。
           </p>
 
-          <PublicIdCard publicId={user.publicId} />
+          <PublicIdCard
+            publicId={user.publicId}
+            minLength={CUSTOM_PUBLIC_ID_MIN_LENGTH}
+            maxLength={CUSTOM_PUBLIC_ID_MAX_LENGTH}
+            error={params.publicIdError}
+            saved={params.publicIdSaved === "1"}
+            attempt={params.publicIdAttempt}
+            action={savePublicIdAction}
+          />
 
           <form action={saveProfileAction} className="mt-8 space-y-6">
             <label className="block">
