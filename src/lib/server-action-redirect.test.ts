@@ -55,6 +55,10 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/mail-store", () => ({
   SendLetterError: class SendLetterError extends Error {},
+  PublicIdChangeError: class PublicIdChangeError extends Error {},
+  updateUserPublicId: async () => {
+    throw new Error("not used");
+  },
   createInvitationWithLetter: async () => {
     throw new Error("not used");
   },
