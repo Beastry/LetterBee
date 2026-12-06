@@ -7,7 +7,9 @@ import {
   ADDRESS_BOOK_BLOCK_SOURCE,
   INVITATION_REFUSAL_BLOCK_SOURCE,
 } from "@/lib/relationship";
+import { readViewerNote } from "@/lib/relationship";
 import { archiveContactAction, blockContactAction, restoreContactAction, unblockContactAction } from "../actions";
+import { ContactNoteForm } from "../contact-note";
 
 const statusLabel = {
   POSTED: "已寄出",
@@ -36,6 +38,7 @@ export default async function ContactCorrespondencePage({
   const relationship = await getAddressBookRelationship(user.id, id);
   if (!relationship?.contact) notFound();
   const contact = relationship.contact;
+  const displayName = relationship.displayName;
   const archived = relationship.status === "ARCHIVED";
   const blocked = relationship.status === "BLOCKED";
   const entries = await listCorrespondenceWith(user.id, contact.id);
@@ -60,7 +63,14 @@ export default async function ContactCorrespondencePage({
           ) : null}
         </p>
         <section className="mt-8 rounded-[2rem] border border-[#d7c3a4] bg-[#fffaf0] p-8">
-          <h1 className="text-3xl font-semibold">与{contact.name}的往来书信</h1>
+          <h1 className="text-3xl font-semibold" data-testid="correspondence-title">
+            与{displayName}的往来书信
+          </h1>
+          {displayName !== contact.name ? (
+            <p className="mt-2 text-sm text-[#6f5a43]" data-testid="contact-account-name">
+              账号名：{contact.name}
+            </p>
+          ) : null}
           <p
             className="mt-4 leading-7 text-[#6f5a43]"
             data-relationship-status={relationship.status}
@@ -120,20 +130,28 @@ export default async function ContactCorrespondencePage({
             <div className="mt-6" data-testid="correspondence-empty">
               <p className="text-[#8a6a45]">
                 {blocked
-                  ? `还没有与${contact.name}的往来信件。这段通信已屏蔽，不能再寄新信。`
+                  ? `还没有与${displayName}的往来信件。这段通信已屏蔽，不能再寄新信。`
                   : archived
-                    ? `还没有与${contact.name}的往来信件。恢复通邮后可以再写信。`
-                    : `还没有与${contact.name}的往来信件。`}
+                    ? `还没有与${displayName}的往来信件。恢复通邮后可以再写信。`
+                    : `还没有与${displayName}的往来信件。`}
               </p>
               {archived || blocked ? null : (
                 <Link
                   className="mt-4 inline-block underline"
                   href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
                 >
-                  给{contact.name}写一封信 →
+                  给{displayName}写一封信 →
                 </Link>
               )}
             </div>
+          )}
+          {archived || blocked ? null : (
+            <ContactNoteForm
+              contactId={contact.id}
+              accountName={contact.name}
+              note={readViewerNote(relationship.viewerNotes, user.id)}
+              next={here}
+            />
           )}
           <div className="mt-8 border-t border-[#d7c3a4] pt-6">
             {blocked ? (

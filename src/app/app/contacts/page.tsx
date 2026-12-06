@@ -6,7 +6,9 @@ import {
   listBlockedRelationshipsForUser,
   listRelationshipsForUser,
 } from "@/lib/mail-store";
+import { readViewerNote } from "@/lib/relationship";
 import { archiveContactAction, blockContactAction } from "./actions";
+import { ContactName, ContactNoteForm } from "./contact-note";
 
 export default async function ContactsPage({
   searchParams,
@@ -32,6 +34,9 @@ export default async function ContactsPage({
           <p className="mt-3 leading-7 text-[#6f5a43]">
             归档会把这段通信从双方的通信簿收起，新信暂时不能寄出。已经往来的信仍留在信匣里，也可以从已归档里恢复通邮。屏蔽会把这段通信从双方的通信簿和已归档里收起，之后都不能再寄新信。已经往来的信仍可打开。曾经通邮后被屏蔽的人，可以在已屏蔽里解除屏蔽。
           </p>
+          <p className="mt-3 leading-7 text-[#6f5a43]">
+            本侧备注是你对这位联系人的称呼。留空就显示对方的账号名。它不会改对方的账号名，对方也不会自动看到这条备注。
+          </p>
           {params.error ? (
             <p className="mt-4 text-sm text-[#9f3f2f]" role="alert">
               {params.error}
@@ -39,52 +44,61 @@ export default async function ContactsPage({
           ) : null}
           {relationships.length ? (
             <ul className="mt-6 space-y-4">
-              {relationships.map(({ id, contact }) => (
-                <li
-                  key={id}
-                  className="rounded-xl border border-[#d7c3a4] p-4"
-                  data-testid="connected-contact"
-                  data-contact-id={contact.id}
-                >
-                  <p>{contact.name}</p>
-                  <p className="mt-2 select-all font-mono">公开邮寄号：{contact.publicId}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-4">
-                    <Link className="underline" href={`/app/contacts/${contact.id}`}>
-                      往来书信
-                    </Link>
-                    <Link
-                      className="underline"
-                      href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
-                    >
-                      写信 →
-                    </Link>
-                    <form action={archiveContactAction} className="inline">
-                      <input type="hidden" name="contactId" value={contact.id} />
-                      <input type="hidden" name="next" value="/app/contacts" />
-                      <input type="hidden" name="success" value="/app/contacts/archived" />
-                      <button
-                        type="submit"
+              {relationships.map((relationship) => {
+                const { id, contact, displayName } = relationship;
+                return (
+                  <li
+                    key={id}
+                    className="rounded-xl border border-[#d7c3a4] p-4"
+                    data-testid="connected-contact"
+                    data-contact-id={contact.id}
+                  >
+                    <ContactName displayName={displayName} accountName={contact.name} />
+                    <p className="mt-2 select-all font-mono">公开邮寄号：{contact.publicId}</p>
+                    <ContactNoteForm
+                      contactId={contact.id}
+                      accountName={contact.name}
+                      note={readViewerNote(relationship.viewerNotes, user.id)}
+                      next="/app/contacts"
+                    />
+                    <div className="mt-3 flex flex-wrap items-center gap-4">
+                      <Link className="underline" href={`/app/contacts/${contact.id}`}>
+                        往来书信
+                      </Link>
+                      <Link
                         className="underline"
-                        data-testid="archive-contact"
+                        href={`/app/write?to=${encodeURIComponent(contact.publicId)}`}
                       >
-                        归档
-                      </button>
-                    </form>
-                    <form action={blockContactAction} className="inline">
-                      <input type="hidden" name="contactId" value={contact.id} />
-                      <input type="hidden" name="next" value="/app/contacts" />
-                      <input type="hidden" name="success" value="/app/contacts/blocked" />
-                      <button
-                        type="submit"
-                        className="underline"
-                        data-testid="block-contact"
-                      >
-                        屏蔽
-                      </button>
-                    </form>
-                  </div>
-                </li>
-              ))}
+                        写信 →
+                      </Link>
+                      <form action={archiveContactAction} className="inline">
+                        <input type="hidden" name="contactId" value={contact.id} />
+                        <input type="hidden" name="next" value="/app/contacts" />
+                        <input type="hidden" name="success" value="/app/contacts/archived" />
+                        <button
+                          type="submit"
+                          className="underline"
+                          data-testid="archive-contact"
+                        >
+                          归档
+                        </button>
+                      </form>
+                      <form action={blockContactAction} className="inline">
+                        <input type="hidden" name="contactId" value={contact.id} />
+                        <input type="hidden" name="next" value="/app/contacts" />
+                        <input type="hidden" name="success" value="/app/contacts/blocked" />
+                        <button
+                          type="submit"
+                          className="underline"
+                          data-testid="block-contact"
+                        >
+                          屏蔽
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="mt-6 text-[#8a6a45]">

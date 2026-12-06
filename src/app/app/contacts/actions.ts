@@ -4,11 +4,13 @@ import { appRedirect as redirect } from "@/lib/app-redirect";
 import {
   archiveRelationshipForUser,
   blockRelationshipForUser,
+  ContactNoteError,
   RelationshipArchiveError,
   RelationshipBlockError,
   RelationshipUnblockError,
   restoreRelationshipForUser,
   unblockRelationshipForUser,
+  updateContactNoteForUser,
 } from "@/lib/mail-store";
 import { safeContactsReturnPath } from "@/lib/navigation";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
@@ -24,6 +26,22 @@ async function requireUser(returnPath: string) {
     return redirect(`/login?next=${encodeURIComponent(returnPath)}`);
   }
   return ensurePublicId(rawUser);
+}
+
+export async function saveContactNoteAction(form: FormData) {
+  const contactId = String(form.get("contactId") ?? "").trim();
+  const next = safeContactsReturnPath(String(form.get("next") ?? ""));
+  const user = await requireUser(next);
+  if (!contactId) {
+    return redirect(withError(next, "请选择要修改备注的联系人。"));
+  }
+  try {
+    await updateContactNoteForUser(user.id, contactId, String(form.get("note") ?? ""));
+  } catch (error) {
+    if (!(error instanceof ContactNoteError)) throw error;
+    return redirect(withError(next, error.message));
+  }
+  return redirect(next);
 }
 
 export async function archiveContactAction(form: FormData) {

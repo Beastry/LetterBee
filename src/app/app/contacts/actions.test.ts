@@ -316,3 +316,62 @@ it("邀请拒收的解除被拒绝，并留在已屏蔽列表", async () => {
   );
   expect(redirected.path.includes("/letterbee/letterbee")).toBe(false);
 });
+
+it("保存本侧备注后留在往来页，过长备注用中文拒绝且不改对方账号名", async () => {
+  const { mail, actions } = await subject();
+  const a = await mail.registerMailUser({ name: "寄信甲", publicId: "MailA0001" });
+  const b = await mail.registerMailUser({ name: "收信乙", publicId: "MailB0001" });
+  const invite = await mail.createInvitationWithLetter(a, {
+    recipientHintName: "乙",
+    content: "见字如面",
+    expiresInDays: 7,
+  });
+  expect((await mail.claimInvitation(invite.token, b, "", "accept", new Date(), "阿近")).ok).toBe(true);
+  session.user = { id: a.id, name: a.name, publicId: a.publicId };
+  headerState.current = new Headers({ "next-action": "note" });
+
+  await expect(
+    actions.saveContactNoteAction(
+      form({
+        contactId: b.id,
+        note: "小林",
+        next: `/app/contacts/${b.id}`,
+      }),
+    ),
+  ).rejects.toThrow(new RegExp(`^/app/contacts/${b.id}$`));
+  expect(clientAddBasePath(redirected.path)).toBe(`/letterbee/app/contacts/${b.id}`);
+  expect(redirected.path.includes("/letterbee/letterbee")).toBe(false);
+  expect((await mail.listRelationshipsForUser(a.id))[0].displayName).toBe("小林");
+  expect((await mail.listRelationshipsForUser(b.id))[0].displayName).toBe("阿近");
+  expect((await mail.loadMailStore()).users[b.id].name).toBe("收信乙");
+  expect((await mail.getRelationshipBetween(a.id, b.id))?.status).toBe("CONNECTED");
+
+  headerState.current = new Headers();
+  await expect(
+    actions.saveContactNoteAction(
+      form({
+        contactId: b.id,
+        note: "啊".repeat(25),
+        next: "/app/contacts",
+      }),
+    ),
+  ).rejects.toThrow(/^\/letterbee\/app\/contacts\?error=/);
+  expect(decodeURIComponent(redirected.path)).toContain("备注不能超过 24 个字。");
+  expect(redirected.path.includes("/letterbee/letterbee")).toBe(false);
+  expect((await mail.listRelationshipsForUser(a.id))[0].displayName).toBe("小林");
+
+  headerState.current = new Headers({ "next-action": "note" });
+  await expect(
+    actions.saveContactNoteAction(
+      form({
+        contactId: b.id,
+        note: "   ",
+        next: "https://example.com/phish",
+      }),
+    ),
+  ).rejects.toThrow(/^\/app\/contacts$/);
+  expect((await mail.listRelationshipsForUser(a.id))[0].displayName).toBe("收信乙");
+  expect((await mail.listRelationshipsForUser(b.id))[0].displayName).toBe("阿近");
+  expect((await mail.loadMailStore()).users[a.id].publicId).toBe("MailA0001");
+  expect((await mail.loadMailStore()).users[b.id].publicId).toBe("MailB0001");
+});

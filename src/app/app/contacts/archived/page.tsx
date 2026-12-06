@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { listArchivedRelationshipsForUser } from "@/lib/mail-store";
 import { ensurePublicId, getCurrentUser } from "@/lib/session";
 import { blockContactAction, restoreContactAction } from "../actions";
+import { ContactName } from "../contact-note";
 
 export default async function ArchivedContactsPage({
   searchParams,
@@ -30,14 +31,14 @@ export default async function ArchivedContactsPage({
           ) : null}
           {archived.length ? (
             <ul className="mt-6 space-y-4">
-              {archived.map(({ id, contact }) => (
+              {archived.map(({ id, contact, displayName }) => (
                 <li
                   key={id}
                   className="rounded-xl border border-[#d7c3a4] p-4"
                   data-testid="archived-contact"
                   data-contact-id={contact.id}
                 >
-                  <p>{contact.name}</p>
+                  <ContactName displayName={displayName} accountName={contact.name} />
                   <p className="mt-2 select-all font-mono">公开邮寄号：{contact.publicId}</p>
                   <p className="mt-2 text-[#6f5a43]">已归档，暂不能寄新信。</p>
                   <div className="mt-3 flex flex-wrap items-center gap-4">

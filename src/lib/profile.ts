@@ -7,7 +7,10 @@ export type CityWithPostOffices = {
   }>;
 };
 
-/** Login form `maxLength` and the server check in `loginAction` share this limit. */
+/**
+ * Login form `maxLength`, the settings nickname check, and a viewer's
+ * contact note share this limit. Count is UTF-16 code units (`string.length`).
+ */
 export const DISPLAY_NAME_MAX_LENGTH = 24;
 
 export type DisplayNameResult =

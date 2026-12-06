@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DISPLAY_NAME_MAX_LENGTH } from "./profile";
 export type RelationshipStatus = "PENDING_INVITE" | "CONNECTED" | "BLOCKED" | "ARCHIVED";
 
 /** Written when a CONNECTED or ARCHIVED contact is blocked from the address book. */
@@ -22,7 +23,81 @@ export type RelationshipRecord = {
    * Missing on legacy rows. A missing marker is not proof of a prior connection.
    */
   blockSource?: BlockSource;
+  /**
+   * Directional nickname notes on this shared `normalizePair` row.
+   * The key is the viewer's user id. The value is that viewer's note for the
+   * other person. `viewerNotes[A]` is shown only in A's UI. It is not copied
+   * to `viewerNotes[B]` and it is never written to either user's `User.name`.
+   * A missing key, a non-string, or a blank value means no note: display falls
+   * back to the other person's account name. Legacy rows omit this field.
+   * Archive, block, and unblock leave the map in place.
+   */
+  viewerNotes?: Record<string, string>;
 };
+
+/** Same length rule as login and settings. Blank is allowed and means "no note". */
+export const CONTACT_NOTE_TOO_LONG_ERROR = `备注不能超过 ${DISPLAY_NAME_MAX_LENGTH} 个字。`;
+export const CONTACT_NOTE_INVALID_ERROR = "备注无效。";
+
+export type ContactNoteResult =
+  | { ok: true; note: string }
+  | { ok: false; error: string };
+
+/**
+ * Trim, allow empty (clear / leave unset), reject anything longer than the
+ * display-nickname limit. Does not require a value, unlike `validateDisplayName`.
+ */
+export function validateContactNote(raw: unknown): ContactNoteResult {
+  if (raw == null) return { ok: true, note: "" };
+  if (typeof raw !== "string") return { ok: false, error: CONTACT_NOTE_INVALID_ERROR };
+  const note = raw.trim();
+  if (note.length > DISPLAY_NAME_MAX_LENGTH) {
+    return { ok: false, error: CONTACT_NOTE_TOO_LONG_ERROR };
+  }
+  return { ok: true, note };
+}
+
+/** The viewer's stored note, or "" when there is nothing to show. */
+export function readViewerNote(
+  notes: Record<string, string> | undefined,
+  viewerId: string,
+): string {
+  if (!notes || typeof notes !== "object" || Array.isArray(notes)) return "";
+  const value = notes[viewerId];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Prefer the viewer's note. An empty note falls back to the account name. */
+export function contactDisplayName(
+  accountName: string,
+  notes: Record<string, string> | undefined,
+  viewerId: string,
+): string {
+  return readViewerNote(notes, viewerId) || accountName;
+}
+
+/**
+ * Return the next note map after one viewer sets or clears their own note.
+ * Other viewers' keys are copied through. An empty note deletes only that key.
+ * Returns undefined when the map would be empty, so the field can be omitted.
+ */
+export function writeViewerNote(
+  notes: Record<string, string> | undefined,
+  viewerId: string,
+  note: string,
+): Record<string, string> | undefined {
+  const next: Record<string, string> = {};
+  if (notes && typeof notes === "object" && !Array.isArray(notes)) {
+    for (const [key, value] of Object.entries(notes)) {
+      if (key !== viewerId && typeof value === "string" && value.trim()) {
+        next[key] = value.trim();
+      }
+    }
+  }
+  const trimmed = note.trim();
+  if (trimmed) next[viewerId] = trimmed;
+  return Object.keys(next).length ? next : undefined;
+}
 
 export function normalizePair(userAId: string, userBId: string) {
   if (userAId === userBId) throw new Error("不能与自己建立通信关系");
